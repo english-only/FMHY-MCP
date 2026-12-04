@@ -4,6 +4,8 @@
   "description": "Navigate fmhy.net natively: structured search, pinpoint deep links to recommended sites, and verified download capability.",
   "type": "module",
   "license": "MIT",
+  "author": "Raghav",
+  "keywords": ["mcp", "model-context-protocol", "fmhy", "freemediaheckyeah", "search", "media", "streaming", "download"],
   "bin": { "fmhy-mcp": "dist/cli.js" },
   "files": ["dist", "data/index.json", "data/index.json.gz"],
   "engines": { "node": ">=20" },

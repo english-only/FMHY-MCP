@@ -68,7 +68,13 @@ check('page TOC has sections + anchors', p.includes('fmhy.net/video/#'))
 const entry = await client.callTool({ name: 'fmhy_open', arguments: { entry: 'CineLite' } })
 const e = text(entry)
 show('fmhy_open entry:"CineLite"', e)
-check('entry has url + section', e.includes('cinelite.xyz') && /Stream Aggregators/i.test(e))
+// Check the *shape* of the answer, not a hardcoded domain: FMHY rotates domains
+// (cinelite.xyz -> cinelite.st during this project), and a smoke test that pins a
+// domain fails for a reason that has nothing to do with the code.
+check(
+  'entry has url + section',
+  /https:\/\/[a-z0-9.-]*cinelite\.[a-z]+/i.test(e) && /Stream Aggregators/i.test(e)
+)
 
 // 5. shortlist without verification (fast, no network to targets)
 const shortlist = await client.callTool({

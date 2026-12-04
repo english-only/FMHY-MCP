@@ -6,12 +6,15 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import {
   CORPUS_FILE,
+  CORPUS_UNAVAILABLE_MESSAGE,
+  CorpusUnavailableError,
   buildCorpus,
   fetchCorpus,
   loadBundledCorpus,
   readCorpusFile,
   selectSources,
   untarGz,
+  writeCorpusFiles,
 } from '../src/corpus.js'
 import { checkInvariants, diffCorpus } from '../src/drift.js'
 import type { Corpus, Entry, PageNode } from '../src/types.js'
@@ -55,8 +58,18 @@ describe('corpus cache contract', () => {
   })
 
   it('loadBundledCorpus reads only the local file', async () => {
-    if (!existsSync(CORPUS_FILE)) {
-      await expect(loadBundledCorpus()).rejects.toThrow(/No corpus at/)
+    if (!existsSync(CORPUS_FILE) && !existsSync(`${CORPUS_FILE}.gz`)) {
+      process.env.FMHY_OFFLINE = '1'
+      try {
+        const error = await loadBundledCorpus().then(
+          () => null,
+          (err: unknown) => err,
+        )
+        expect(error).toBeInstanceOf(CorpusUnavailableError)
+        expect((error as CorpusUnavailableError).message).toBe(CORPUS_UNAVAILABLE_MESSAGE)
+      } finally {
+        delete process.env.FMHY_OFFLINE
+      }
       return
     }
     const corpus = await loadBundledCorpus()
@@ -313,6 +326,85 @@ describe('checkInvariants', () => {
       'entry-count',
     )
     expect(checkInvariants(small, { entryCount: 1 })).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------- shipped index
+
+describe('shipped index resolution', () => {
+  const tiny: Corpus = {
+    sourceSha: 'sha',
+    fetchedAt: '2026-01-01T00:00:00.000Z',
+    parserVersion: 'test',
+    pages: [],
+    entries: [],
+    quarantine: [],
+  }
+
+  function tempPaths(label: string): { dir: string; plain: string; gz: string } {
+    const dir = mkdtempSync(path.join(scratch, `${label}-`))
+    const plain = path.join(dir, 'index.json')
+    return { dir, plain, gz: `${plain}.gz` }
+  }
+
+  it('prefers the plain index when both plain and .gz exist', async () => {
+    const { plain, gz } = tempPaths('both')
+    writeFileSync(plain, JSON.stringify({ ...tiny, sourceSha: 'plain' }))
+    writeFileSync(gz, gzipSync(Buffer.from(JSON.stringify({ ...tiny, sourceSha: 'gz' }))))
+
+    const corpus = await loadBundledCorpus({ plain, gz, allowNetwork: false })
+    expect(corpus.sourceSha).toBe('plain')
+  })
+
+  it('falls back to the .gz twin when the plain index is absent', async () => {
+    const { plain, gz } = tempPaths('gz-only')
+    expect(existsSync(plain)).toBe(false)
+    writeFileSync(gz, gzipSync(Buffer.from(JSON.stringify({ ...tiny, sourceSha: 'only-gz' }))))
+
+    const corpus = await loadBundledCorpus({ plain, gz, allowNetwork: false })
+    expect(corpus.sourceSha).toBe('only-gz')
+  })
+
+  it('throws a typed, plain-language error instead of a MISSING path', async () => {
+    const { dir, plain, gz } = tempPaths('none')
+    const error = await loadBundledCorpus({ plain, gz, allowNetwork: false }).then(
+      () => null,
+      (err: unknown) => err,
+    )
+
+    expect(error).toBeInstanceOf(CorpusUnavailableError)
+    const err = error as CorpusUnavailableError
+    expect(err.code).toBe('corpus_unavailable')
+    expect(err.message).toBe(CORPUS_UNAVAILABLE_MESSAGE)
+    expect(err.message).not.toMatch(/MISSING/)
+    expect(err.message).not.toContain(dir)
+    // The sentence names a command a non-technical user can actually run.
+    expect(err.message).toContain('npx fmhy-mcp prepare')
+  })
+
+  it('turns a corrupt .gz into the same actionable error', async () => {
+    const { plain, gz } = tempPaths('bad-gz')
+    writeFileSync(gz, 'not gzip at all')
+
+    const error = await loadBundledCorpus({ plain, gz, allowNetwork: false }).then(
+      () => null,
+      (err: unknown) => err,
+    )
+
+    expect(error).toBeInstanceOf(CorpusUnavailableError)
+    expect((error as CorpusUnavailableError).message).not.toMatch(/MISSING/)
+  })
+
+  it('writeCorpusFiles writes both the plain index and the .gz twin', async () => {
+    const { plain, gz } = tempPaths('write')
+    const prepared = { ...tiny, sourceSha: 'prepared' }
+
+    await writeCorpusFiles(prepared, { plain, gz })
+
+    expect(existsSync(plain)).toBe(true)
+    expect(existsSync(gz)).toBe(true)
+    const corpus = await loadBundledCorpus({ plain, gz, allowNetwork: false })
+    expect(corpus.sourceSha).toBe('prepared')
   })
 })
 

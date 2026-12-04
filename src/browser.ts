@@ -265,7 +265,7 @@ async function settleText(page: any, budgetMs: number): Promise<PageState> {
   for (;;) {
     // The evaluate itself is capped: during an Anubis proof-of-work the renderer
     // can block long enough that the budget would otherwise be meaningless.
-    const probe = await withTimeout(
+    const probe = await withTimeout<{ chars: number; sample: string }>(
       page.evaluate(() => {
         const body = document.body
         const text = body ? body.innerText : ''

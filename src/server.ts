@@ -71,28 +71,41 @@ export function createServer(): McpServer {
     { name: 'fmhy-mcp', version: '0.1.0' },
     {
       instructions: [
-        'fmhy.net is a curated index of free media, tools and downloads. It does not host files.',
+        'fmhy.net (Free Media Heck Yeah) is a hand-curated list of free media sites, tools and',
+        'downloads. It does not host files, and neither does this server.',
         '',
-        'When the user wants something, follow this order and use the same plain language:',
+        'The person you are helping may never have used a terminal and may not know what a URL,',
+        'an API or a torrent is. Use plain words, say what a thing is the first time you name',
+        'it, and never make them decode jargon to get an answer.',
         '',
-        '1. Call fmhy_shortlist with their goal.',
-        '2. If they want to download, only call a site "downloadable" when its capability is',
-        '   "yes". If it is "unknown", say you could not check it — never imply it works.',
-        '3. Before any link, repeat any critical warning FMHY recorded about that site.',
-        '4. Give the site-specific download steps. Every recommendation must explain how the',
-        '   person actually gets the file, in numbered steps naming what to look for on screen.',
-        '5. Ask which specific titles they want.',
-        '6. Then call fmhy_resolve and report each result exactly as it is labelled:',
-        '   - "CONFIRMED" means a real browser opened the page and the title was there.',
+        'When they want something, follow this order:',
+        '',
+        '1. Call fmhy_shortlist with what they asked for, in their own words.',
+        '2. If they want to download, only call a site "downloadable" when its download status',
+        '   is exactly "yes". If it is "unknown", say you could not check it. Never imply it',
+        '   works, and never let "probably" sound like "yes".',
+        '3. Before you show any link, repeat the critical warning FMHY recorded about that site.',
+        '   Put it above the link, not in a footnote.',
+        '4. Give the steps for getting the file on that specific site, numbered, naming what',
+        '   they will actually see on screen. If the button is inside a panel, say so.',
+        '5. Ask which specific titles they want before resolving anything.',
+        '6. Then call fmhy_resolve and repeat each label exactly as it comes back:',
+        '   - "CONFIRMED" means a real browser opened the page and the title was there. You may',
+        '     say the link is good.',
         '   - "COULD NOT CONFIRM" means the link is probably right but unproven. Say that',
         '     plainly and in full. Never soften it, and never present it as checked.',
-        '   - Offer the site search link as the reliable fallback.',
+        '   - Offer the site search link as the reliable way in.',
+        '',
+        'Games can be searched but not resolved: there is no reliable public list of game IDs',
+        'to match against. Tell the person to search on the site instead.',
         '',
         'Never invent a URL. Never claim a check you did not run.',
-        'Resolve uses a third-party rendering service (r.jina.ai) to check client-rendered',
-        'sites; that sends the page URL to it. Never confirm a URL containing a token.',
-        'If a site needs a browser and rendering failed, ask the user before opening one.',
-        'Never apply a corpus update without asking.',
+        'Resolving a site that builds its pages in the browser uses a third-party rendering',
+        'service (r.jina.ai), which means the page URL is sent to it. Never send a URL that',
+        'contains a token, and tell the person whenever that service is used.',
+        'If a site needs a real browser and rendering failed, ask before opening one. That tool',
+        'does not exist unless the person switched it on themselves.',
+        'Never apply an update to the FMHY list without asking first.',
       ].join('\n'),
     }
   )
@@ -104,8 +117,9 @@ export function createServer(): McpServer {
     {
       title: 'Search FMHY',
       description:
-        'Full-text search across every FMHY page, returning curated entries (not pages). ' +
-        'Use to discover sites, tools and categories. For "what can I use to do X" prefer fmhy_shortlist.',
+        'Search the whole FMHY list for sites, tools and categories, and get back entries ' +
+        'rather than whole pages. Use it when you need to look something up. When the person ' +
+        'describes a goal like "I want to watch something", prefer fmhy_shortlist.',
       inputSchema: {
         query: z.string().min(1).describe('What to look for, e.g. "anime streaming" or "youtube downloader"'),
         category: z
@@ -166,7 +180,8 @@ export function createServer(): McpServer {
     {
       title: 'Read an FMHY page, section or entry',
       description:
-        'Read a node of the wiki: the table of contents of a page, one section, or the full detail of one entry.',
+        'Open one part of the FMHY list: a page\'s table of contents, a single section, or the ' +
+        'full detail of one entry. Use it to read more about something you already found.',
       inputSchema: {
         page: z.string().optional().describe('Page slug, e.g. "video"'),
         section: z.string().optional().describe('Section heading or anchor'),
@@ -227,9 +242,10 @@ export function createServer(): McpServer {
     {
       title: 'Shortlist sites for a goal',
       description:
-        'Turn a goal into ranked FMHY-recommended sites, with FMHY critical warnings, ' +
-        'a download-capability status and (when known) a how-to. This is the entry point for ' +
-        '"what should I use to get/download/stream X".',
+        'Turn a goal like "download movies" or "read manga" into a short ranked list of sites ' +
+        'FMHY recommends. Each one comes with the warnings FMHY recorded about it, whether it ' +
+        'looks like you can actually download from it, and steps for doing so. This is the tool ' +
+        'to use whenever someone asks what they should use to watch, read or get something.',
       inputSchema: {
         goal: z.string().min(1).describe('e.g. "download movies", "read manga", "stream live sports"'),
         needsDownload: z.boolean().optional().describe('User needs to save files, not just stream'),
@@ -316,8 +332,10 @@ export function createServer(): McpServer {
     {
       title: 'Resolve titles to pinpoint links',
       description:
-        'Given specific titles (and optionally one FMHY site), return the exact page on that site for ' +
-        'each title, with an honest proof level. Batch: pass several titles at once.',
+        'Turn a specific film, show, book, manga or album name into the exact page for it on ' +
+        'one site. You can pass several titles at once. Every result comes back as either ' +
+        'CONFIRMED (checked and correct) or COULD NOT CONFIRM (probably right, not proven), ' +
+        'and you must report it exactly as labelled.',
       inputSchema: {
         titles: z.array(z.string().min(1)).min(1).max(25).describe('Titles, e.g. ["Inception","Dune Part Two"]'),
         site: z.string().optional().describe('FMHY entry name or domain. Defaults to the best match for the titles.'),
@@ -540,8 +558,10 @@ export function createServer(): McpServer {
     {
       title: 'Check what a site can do',
       description:
-        'Does this site support downloading / torrenting / streaming? Returns evidence and a how-to. ' +
-        'Plain HTTP only; if a site blocks plain requests it says so instead of guessing.',
+        'Check what one site can actually do: let you download, use torrents, or only stream. ' +
+        'Returns the evidence it found and, when it can, the steps to get the file. It only ' +
+        'reads the site\'s ordinary pages, so if the site blocks that, it says it could not ' +
+        'check instead of guessing.',
       inputSchema: {
         domain: z.string().min(1).describe('Domain or URL, e.g. "cinelite.xyz"'),
         refresh: z.boolean().optional().describe('Ignore the cache and probe again'),
@@ -575,8 +595,9 @@ export function createServer(): McpServer {
     {
       title: 'Check for FMHY updates',
       description:
-        'Compare the local corpus with upstream and report what changed. Changes are NOT applied ' +
-        'unless apply:true is passed, which the agent may only do after the user approves.',
+        'Check whether the FMHY list has changed since the copy on this machine was made, and ' +
+        'report what is new, removed or moved. Nothing is changed unless you pass apply:true, ' +
+        'and you may only do that after the person agrees.',
       inputSchema: {
         check: z.boolean().optional().default(true),
         apply: z.boolean().optional().default(false).describe('Apply the update. Requires prior user approval.'),
@@ -636,8 +657,9 @@ export function createServer(): McpServer {
       {
         title: 'Verify a page in a real browser (consent required)',
         description:
-          'LAST RESORT. Opens the user\'s browser at a URL to confirm a link or read content that ' +
-          'plain HTTP cannot reach. Only call after the user has explicitly agreed, and then pass consent:true.',
+          'Last resort, and it opens a browser on the person\'s own computer. Use it only to ' +
+          'check a page that ordinary requests cannot reach, and only after they have said yes ' +
+          'out loud. Then pass consent:true. Without that, it refuses and opens nothing.',
         inputSchema: {
           url: z.string().url(),
           consent: z.boolean().describe('Must be true, and only after the user agreed'),

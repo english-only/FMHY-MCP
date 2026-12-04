@@ -13,7 +13,7 @@ import type { Entry, LinkRef, Rank, SectionNode } from './types.js'
 // Bump whenever parsing behaviour changes. The corpus cache compares this: a
 // stale parse is rebuilt from cached markdown, so a parser fix reaches installed
 // users without needing a new upstream download.
-export const DEFAULT_PARSER_VERSION = 'fmhy-parse@1.1.0'
+export const DEFAULT_PARSER_VERSION = 'fmhy-parse@1.4.0'
 
 /** U+2060 word joiner, zero-width space/joiners and BOM, used inside link labels. */
 const INVISIBLE = /[\u2060\u200B-\u200D\uFEFF]/g
@@ -298,8 +298,9 @@ function parseCollection(
   const text = bullet.trim()
   if (!text) return null
 
-  // Bold name: `**Something**` followed by ` - ` or `: `
-  const bold = /^\*\*([^*]+?)\*\*\s*(?:[-\u2013\u2014:]\s+)?(.*)$/.exec(text)
+  // Bold name: `**Something**` followed by ` - ` or `: `.
+  // The rank emoji can sit *inside* the fence: `⭐ **Foobar2000 Tools** - …`
+  const bold = /^\*\*\s*([^*]+?)\s*\*\*\s*(?:[-\u2013\u2014:]\s+)?(.*)$/.exec(text)
   if (bold) {
     const name = (bold[1] ?? '').trim()
     const tail = (bold[2] ?? '').trim()
@@ -319,7 +320,9 @@ function parseCollection(
   }
 
   // Plain name then ` - `: `IPFS Tools - [Resources](…)`
-  const plain = /^([^*\[]+?)\s+-\s+(.*)$/.exec(text)
+  // Also tolerates a trailing bold fence left behind by the earlier unwrap step:
+  // `Foobar2000 Tools** - [Components](…)`.
+  const plain = /^([^*\[]{1,60}?)\*{0,2}\s+-\s+(.*)$/.exec(text)
   if (plain) {
     const name = (plain[1] ?? '').trim()
     const tail = (plain[2] ?? '').trim()
@@ -411,12 +414,17 @@ export function parseMarkdown(markdown: string, opts: ParseOptions): ParseResult
 
     const primary = readLinkAt(rest, 0)
     if (!primary || !primary.label.trim()) {
+      // The rank emoji can sit *inside* the bold fence: `⭐ **Foobar2000 Tools** - …`
+      // so try again with it removed rather than losing the entry.
+      const insideRank = /^\*\*\s*([\u{1F31F}\u{2B50}\u{1F310}])\uFE0F?\s+([^*]+?)\s*\*\*/u.exec(rest)
+      const retry = insideRank ? rest.replace(insideRank[0], `**${insideRank[2]}**`) : null
+      const retryPrimary = retry ? readLinkAt(retry.replace(/^\*\*\s*/, ''), 0) : null
       // Second, common grammar: a tool collection whose name is not a link and
       // whose parts are. e.g. `**Spotify Tools** - [Friend Activity](…) / [Mute Ads](…)`
       // or `IPFS Tools - [Resources](…) / [Extension](…)`.
       // Dropping these loses real, useful entries, so model the first part link as
       // the primary and keep the rest as alternates.
-      const collection = parseCollection(bullet)
+      const collection = parseCollection(retry ?? rest)
       if (collection) {
         const { head, descriptor } = splitDescription(collection.tail)
         const links = collectLinks(head)

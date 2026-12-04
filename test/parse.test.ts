@@ -33,7 +33,7 @@ describe('parseMarkdown: real video.md', () => {
     expect(entry!.fmhyUrl).toBe('https://fmhy.net/video/#stream-aggregators')
     expect(entry!.id).toBe('video:stream-aggregators:sweetfox')
     expect(entry!.isIndex).toBe(false)
-    expect(entry!.parserVersion).toBe('fmhy-parse@1.1.0')
+    expect(entry!.parserVersion).toBe('fmhy-parse@1.4.0')
   })
 
   it('splits descriptor links into metaLinks', () => {
@@ -62,10 +62,13 @@ describe('parseMarkdown: real video.md', () => {
     expect(entries.every((entry) => !/^Note\b/i.test(entry.name))).toBe(true)
   })
 
-  it('keeps the one genuinely unparseable bullet in quarantine', () => {
-    const { quarantine } = video()
-    expect(quarantine.length).toBe(1)
-    expect(quarantine[0]).toContain('Nyaa Tools')
+  it('parses every bullet in video.md, including Nyaa Tools', () => {
+    const { quarantine, entries } = video()
+    expect(quarantine).toEqual([])
+    // `* ⭐ **Nyaa Tools** - [Add Features](…) / [TUI](…)` used to be dropped.
+    const nyaa = entries.find((e) => e.name === 'Nyaa Tools')
+    expect(nyaa).toBeDefined()
+    expect(nyaa!.primaryUrl).toContain('Nyaa-Enhancer')
   })
 
   it('builds sections with anchors and entry ids', () => {

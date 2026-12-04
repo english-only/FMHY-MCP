@@ -116,6 +116,14 @@ const CACHE_DIR = path.join(PACKAGE_ROOT, 'data', 'corpus')
 const META_FILE = path.join(CACHE_DIR, 'meta.json')
 const SOURCES_FILE = path.join(CACHE_DIR, 'sources.json')
 
+/**
+ * A failed network fetch is remembered briefly so a missing index does not turn
+ * every tool call into another 20-second timeout. A user who runs `prepare`
+ * in between is unaffected: only the in-process memo is short-lived.
+ */
+let lastFetchFailure: { at: number; error: string } | null = null
+const FETCH_FAILURE_MEMO_MS = 60_000
+
 interface CorpusMeta {
   etag: string | null
   sourceSha: string
@@ -551,10 +559,15 @@ async function persist(sources: Map<string, string>, corpus: Corpus, meta: Corpu
 }
 
 /** Write `data/index.json` and its gzipped twin. */
-export async function writeCorpusFiles(corpus: Corpus): Promise<void> {
+export async function writeCorpusFiles(
+  corpus: Corpus,
+  targets: { plain?: string; gz?: string } = {},
+): Promise<void> {
+  const plain = targets.plain ?? CORPUS_FILE
+  const gz = targets.gz ?? (targets.plain ? `${targets.plain}.gz` : CORPUS_GZ_FILE)
   const json = JSON.stringify(corpus)
-  await writeFileAtomic(CORPUS_FILE, json)
-  await writeFileAtomic(CORPUS_GZ_FILE, gzipSync(Buffer.from(json, 'utf8'), { level: 9 }))
+  await writeFileAtomic(plain, json)
+  await writeFileAtomic(gz, gzipSync(Buffer.from(json, 'utf8'), { level: 9 }))
 }
 
 function assertCorpusShape(parsed: unknown, file: string): Corpus {
@@ -625,6 +638,10 @@ export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpu
   const meta = await readMeta()
   const cached = () => readCorpusFile(CORPUS_FILE).catch(() => null)
 
+  if (lastFetchFailure && Date.now() - lastFetchFailure.at < FETCH_FAILURE_MEMO_MS) {
+    throw new CorpusUnavailableError(`recent fetch failure: ${lastFetchFailure.error}`)
+  }
+
   try {
     const first = await requestTarball(force ? null : (meta?.etag ?? null))
     if (first.notModified) {
@@ -633,6 +650,7 @@ export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpu
       // parser changed, the cached parse is stale and must be rebuilt from the
       // cached markdown, or a parser fix would never reach an installed user.
       if (corpus && corpus.parserVersion === parserVersion) {
+        lastFetchFailure = null
         log(`upstream unchanged (304); served cached corpus in ${Date.now() - started}ms`)
         return corpus
       }
@@ -690,11 +708,9 @@ export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpu
         log('both fetch paths failed; serving the cached corpus')
         return stale
       }
-      throw new Error(
-        `Could not build the FMHY corpus: ${
-          fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
-        }`,
-      )
+      const detail = fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
+      lastFetchFailure = { at: Date.now(), error: detail }
+      throw new CorpusUnavailableError(`both fetch paths failed: ${detail}`)
     }
   }
 }

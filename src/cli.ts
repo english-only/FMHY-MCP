@@ -9,12 +9,12 @@
  *   fmhy-mcp verify "<q>"    resolve a title from the shell, for debugging
  */
 
-import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 
-import { fetchCorpus, loadBundledCorpus, CORPUS_FILE } from './corpus.js'
+import { fetchCorpus, loadBundledCorpus, CORPUS_FILE, CORPUS_GZ_FILE, writeCorpusFiles } from './corpus.js'
 import { checkInvariants, diffCorpus } from './drift.js'
 import { ensureTmdb, resolveIdentity } from './identity.js'
 import { EntityIndex } from './search.js'
@@ -36,25 +36,11 @@ async function cmdServe() {
 async function cmdPrepare() {
   const corpus = await fetchCorpus()
   const idx = new EntityIndex(corpus)
-  await mkdir(join(pkgRoot, 'data'), { recursive: true })
-  const tmp = join(pkgRoot, 'data', 'index.json.tmp')
-  await writeFile(
-    tmp,
-    JSON.stringify(
-      {
-        sourceSha: corpus.sourceSha,
-        fetchedAt: corpus.fetchedAt,
-        parserVersion: corpus.parserVersion,
-        pages: corpus.pages,
-        entries: corpus.entries,
-        quarantine: corpus.quarantine,
-      },
-      null,
-      0
-    )
+  await writeCorpusFiles(corpus)
+  console.log(
+    `prepared ${idx.size} entries from ${corpus.pages.length} pages -> ` +
+      `${CORPUS_FILE} (+ .gz)`
   )
-  await rename(tmp, join(pkgRoot, 'data', 'index.json'))
-  console.log(`prepared ${idx.size} entries from ${corpus.pages.length} pages`)
 }
 
 async function cmdRefresh(apply: boolean) {
@@ -92,18 +78,22 @@ async function cmdDoctor(upstream: boolean) {
   let corpus
   try {
     corpus = await loadBundledCorpus()
-    const s = await stat(CORPUS_FILE).catch(() => null)
+    const plain = await stat(CORPUS_FILE).catch(() => null)
+    const gz = await stat(CORPUS_GZ_FILE).catch(() => null)
     checks.push(`corpus: ${corpus.entries.length} entries, ${corpus.pages.length} pages`)
     checks.push(`sha: ${corpus.sourceSha}`)
     checks.push(`fetched: ${corpus.fetchedAt}`)
-    if (s) checks.push(`cache size: ${(s.size / 1024).toFixed(0)} KB`)
+    if (plain) checks.push(`index: ${(plain.size / 1024).toFixed(0)} KB`)
+    if (gz) checks.push(`index.gz: ${(gz.size / 1024).toFixed(0)} KB`)
     if (corpus.quarantine.length) {
       checks.push(`⚠ ${corpus.quarantine.length} bullet(s) unparsed`)
       for (const q of corpus.quarantine.slice(0, 5)) checks.push(`   ${q.slice(0, 100)}`)
     }
   } catch (err) {
-    checks.push(`corpus: MISSING (${(err as Error).message})`)
-    checks.push('  run: fmhy-mcp prepare')
+    // Never render the internal diagnostic: it can contain absolute paths.
+    checks.push('corpus: could not load the FMHY index.')
+    checks.push('  run: npx fmhy-mcp prepare   (one download, then done)')
+    if (process.env.FMHY_DEBUG === '1') checks.push(`  detail: ${(err as Error).message}`)
   }
   console.log(checks.join('\n'))
 

@@ -107,7 +107,7 @@ export async function browserVerify(
       'new context'
     )
 
-    const page = await withTimeout(context.newPage(), remaining(), 'new page')
+    const page: any = await withTimeout<any>(context.newPage(), remaining(), 'new page')
 
     // These hosts are popup farms. Close anything the page tries to open.
     context.on('page', (p: any) => {
@@ -147,17 +147,20 @@ export async function browserVerify(
 
     out.push(`status ${status ?? 'unknown'}`)
 
-    // Wait for the page to actually put text on screen. Bot walls and
+    // Wait for the page to actually put content on screen. Bot walls and
     // client-rendered shells finish well after `domcontentloaded`, and the
     // evaluate below throws if it runs mid-navigation.
-    let rendered = await settleText(page, Math.min(deps.settleTimeoutMs ?? DEFAULT_SETTLE_TIMEOUT_MS, remaining()))
+    const settleBudget = () =>
+      Math.min(deps.settleTimeoutMs ?? DEFAULT_SETTLE_TIMEOUT_MS, remaining())
 
-    let summary = await readSummary(page)
+    let state = await settleText(page, settleBudget())
+
+    let summary = await readSummary(page, remaining())
 
     // A challenge page often navigates under us once. Re-read after it settles.
     if (!summary) {
-      rendered = await settleText(page, Math.min(deps.settleTimeoutMs ?? DEFAULT_SETTLE_TIMEOUT_MS, remaining()))
-      summary = await readSummary(page)
+      state = await settleText(page, settleBudget())
+      summary = await readSummary(page, remaining())
     }
 
     out.push(`final url ${page.url()}`)
@@ -165,7 +168,10 @@ export async function browserVerify(
       out.push('⚠ redirected — the stored link may be stale')
     }
 
-    out.push(`title ${JSON.stringify(await page.title())}`)
+    const title = await withTimeout(page.title(), remaining(), 'reading the title').catch(
+      () => '(unreadable)'
+    )
+    out.push(`title ${JSON.stringify(title)}`)
 
     if (!summary) {
       out.push('failed: the page kept navigating, so its content could not be read')
@@ -181,8 +187,11 @@ export async function browserVerify(
     )
     if (summary.links.length) out.push(`file/torrent links: ${summary.links.join(' | ')}`)
     if (input.goal) out.push(`looking for: ${input.goal}`)
-    if (!rendered && summary.bodyLength < 50) {
-      out.push('⚠ page looks empty — possible challenge or block')
+
+    if (state === 'wall') {
+      out.push('⚠ stopped at a bot/challenge wall — the browser never reached the page itself')
+    } else if (state === 'empty') {
+      out.push('⚠ the page is an empty shell — its content is built in the browser and did not appear')
     } else if (input.goal && !summary.downloadish.length) {
       out.push(`⚠ the page rendered, but nothing matching "${input.goal}" was visible`)
     }
@@ -232,20 +241,53 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 /**
- * Poll until the page shows real text, the challenge clears, or time runs out.
- * Returns true when text worth reporting was found.
+ * What the browser ended up looking at.
+ * - `content` — real page text on screen.
+ * - `wall`    — a bot/challenge interstitial (Anubis, Cloudflare, ...) that never cleared.
+ * - `empty`   — a shell whose body has no text at all; content never rendered.
  */
-async function settleText(page: any, budgetMs: number): Promise<boolean> {
+type PageState = 'content' | 'wall' | 'empty'
+
+const WALL_MARKERS =
+  /making sure you.re not a bot|checking your browser|verify you are human|just a moment|enable javascript and cookies|ddos-guard|attention required/i
+
+/**
+ * Poll until the page has content, the challenge clears, or the budget runs out.
+ *
+ * A challenge page puts its own text on screen, so "has text" is not enough to
+ * call it rendered: the wall marker is checked on every poll and the page is
+ * given the full budget to move past it.
+ */
+async function settleText(page: any, budgetMs: number): Promise<PageState> {
   const until = Date.now() + budgetMs
+  let sawText = false
+
   for (;;) {
-    const chars = await page
-      .evaluate(() => (document.body ? document.body.innerText.length : 0))
-      .catch(() => -1)
-    if (chars > 200) return true
-    if (Date.now() >= until) return chars > 0
+    // The evaluate itself is capped: during an Anubis proof-of-work the renderer
+    // can block long enough that the budget would otherwise be meaningless.
+    const probe = await withTimeout(
+      page.evaluate(() => {
+        const body = document.body
+        const text = body ? body.innerText : ''
+        return { chars: text.length, sample: text.slice(0, 400) }
+      }),
+      Math.max(1, Math.min(5_000, until - Date.now())),
+      'reading the page'
+    )
+      // A navigation destroys the execution context; wait and read the new one.
+      .catch(() => null)
+
+    if (probe) {
+      if (probe.chars > 0) sawText = true
+      const walled = WALL_MARKERS.test(probe.sample)
+      if (probe.chars > 200 && !walled) return 'content'
+      // Past the deadline, report what is actually on screen right now.
+      if (Date.now() >= until) return walled ? 'wall' : sawText ? 'content' : 'empty'
+    } else if (Date.now() >= until) {
+      return sawText ? 'content' : 'empty'
+    }
+
     await page.waitForTimeout(Math.min(500, Math.max(0, until - Date.now()))).catch(() => {})
-    // A navigation destroys the context; try once more on the new document.
-    if (Date.now() >= until) return chars > 0
   }
 }
 
@@ -262,45 +304,49 @@ interface PageSummary {
  * those, and that helper does not exist in the browser, so the evaluate would
  * fail with "ReferenceError: __name is not defined".
  */
-async function readSummary(page: any): Promise<PageSummary | null> {
+async function readSummary(page: any, budgetMs: number): Promise<PageSummary | null> {
   try {
-    const value = await page.evaluate(() => {
-      const h1El = document.querySelector('h1')
-      const h1 = (h1El && h1El.textContent ? h1El.textContent : '').replace(/\s+/g, ' ').trim()
+    const value = await withTimeout(
+      page.evaluate(() => {
+        const h1El = document.querySelector('h1')
+        const h1 = (h1El && h1El.textContent ? h1El.textContent : '').replace(/\s+/g, ' ').trim()
 
-      const buttons: string[] = []
-      const controls = Array.from(document.querySelectorAll('button,a,[role=button]'))
-      for (const el of controls) {
-        const text = (el.textContent ? el.textContent : '').replace(/\s+/g, ' ').trim()
-        if (text && text.length < 60) buttons.push(text)
-      }
-
-      const downloadish: string[] = []
-      for (const text of buttons) {
-        if (/download|magnet|torrent|save/i.test(text) && downloadish.indexOf(text) === -1) {
-          downloadish.push(text)
+        const buttons: string[] = []
+        const controls = Array.from(document.querySelectorAll('button,a,[role=button]'))
+        for (const el of controls) {
+          const text = (el.textContent ? el.textContent : '').replace(/\s+/g, ' ').trim()
+          if (text && text.length < 60) buttons.push(text)
         }
-        if (downloadish.length >= 10) break
-      }
 
-      const links: string[] = []
-      const anchors = Array.from(document.querySelectorAll('a[href]')) as HTMLAnchorElement[]
-      for (const a of anchors) {
-        const href = a.href
-        if (links.indexOf(href) !== -1) continue
-        if (/\.(torrent|m3u8|mkv|mp4|zip)$/i.test(href) || href.indexOf('magnet:') === 0) {
-          links.push(href)
+        const downloadish: string[] = []
+        for (const text of buttons) {
+          if (/download|magnet|torrent|save/i.test(text) && downloadish.indexOf(text) === -1) {
+            downloadish.push(text)
+          }
+          if (downloadish.length >= 10) break
         }
-        if (links.length >= 10) break
-      }
 
-      return {
-        h1,
-        downloadish,
-        links,
-        bodyLength: document.body ? document.body.innerText.length : 0,
-      }
-    })
+        const links: string[] = []
+        const anchors = Array.from(document.querySelectorAll('a[href]')) as HTMLAnchorElement[]
+        for (const a of anchors) {
+          const href = a.href
+          if (links.indexOf(href) !== -1) continue
+          if (/\.(torrent|m3u8|mkv|mp4|zip)$/i.test(href) || href.indexOf('magnet:') === 0) {
+            links.push(href)
+          }
+          if (links.length >= 10) break
+        }
+
+        return {
+          h1,
+          downloadish,
+          links,
+          bodyLength: document.body ? document.body.innerText.length : 0,
+        }
+      }),
+      Math.max(1, budgetMs),
+      'summarising the page'
+    )
     return value as PageSummary
   } catch {
     return null

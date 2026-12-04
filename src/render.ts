@@ -42,6 +42,8 @@ const TTL_MS = 24 * 60 * 60 * 1000
 const EXPECTED_KEY = '__expected'
 
 function cacheDir(): string {
+  const override = process.env.FMHY_RENDER_CACHE_DIR?.trim()
+  if (override) return override
   const root = dirname(fileURLToPath(import.meta.url))
   // Works from both src/ and dist/.
   let dir = root

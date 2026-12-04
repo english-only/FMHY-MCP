@@ -9,11 +9,11 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gunzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 
 import { DEFAULT_PARSER_VERSION, parseMarkdown, readLinkAt } from './parse.js'
 import type { Corpus, Entry, PageNode } from './types.js'
@@ -66,21 +66,51 @@ const FALLBACK_PAGE_SLUGS = [
 
 // ---------------------------------------------------------------- paths
 
+function readPackageName(dir: string): string | null {
+  try {
+    const raw = readFileSync(path.join(dir, 'package.json'), 'utf8')
+    const parsed = JSON.parse(raw) as { name?: unknown }
+    return typeof parsed.name === 'string' ? parsed.name : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Locate the package root without assuming whether we are running from `src/`
+ * (tsx, tests) or `dist/` (published). Walk up from this module looking for the
+ * `fmhy-mcp` package.json first, then any package.json, so a monorepo parent or
+ * an unrelated package.json in a parent directory cannot win over our own.
+ */
 function findPackageRoot(): string {
-  let dir = path.dirname(fileURLToPath(import.meta.url))
+  const start = path.dirname(fileURLToPath(import.meta.url))
+  const candidates: string[] = []
+  let dir = start
   for (let i = 0; i < 8; i++) {
-    if (existsSync(path.join(dir, 'package.json'))) return dir
+    candidates.push(dir)
     const parent = path.dirname(dir)
     if (parent === dir) break
     dir = parent
+  }
+
+  for (const candidate of candidates) {
+    if (readPackageName(candidate) === 'fmhy-mcp') return candidate
+  }
+  for (const candidate of candidates) {
+    if (existsSync(path.join(candidate, 'package.json'))) return candidate
   }
   return process.cwd()
 }
 
 export const PACKAGE_ROOT = findPackageRoot()
 
+const DATA_DIR = path.join(PACKAGE_ROOT, 'data')
+
 /** The parsed corpus the CLI and server read. Absolute, so `stat()` is safe. */
-export const CORPUS_FILE = path.join(PACKAGE_ROOT, 'data', 'index.json')
+export const CORPUS_FILE = path.join(DATA_DIR, 'index.json')
+
+/** Compressed fallback shipped beside the plain index for smaller tarballs. */
+export const CORPUS_GZ_FILE = `${CORPUS_FILE}.gz`
 
 const CACHE_DIR = path.join(PACKAGE_ROOT, 'data', 'corpus')
 const META_FILE = path.join(CACHE_DIR, 'meta.json')
@@ -491,6 +521,13 @@ async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   await rename(temp, file)
 }
 
+async function writeFileAtomic(file: string, value: Buffer | string): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true })
+  const temp = `${file}.${process.pid}.tmp`
+  await writeFile(temp, value)
+  await rename(temp, file)
+}
+
 async function readMeta(): Promise<CorpusMeta | null> {
   const meta = await readJson<Partial<CorpusMeta>>(META_FILE)
   if (!meta || typeof meta.sourceSha !== 'string') return null
@@ -510,7 +547,36 @@ async function persist(sources: Map<string, string>, corpus: Corpus, meta: Corpu
     files: Object.fromEntries(sources),
   })
   await writeJsonAtomic(META_FILE, meta)
-  await writeJsonAtomic(CORPUS_FILE, corpus)
+  await writeCorpusFiles(corpus)
+}
+
+/** Write `data/index.json` and its gzipped twin. */
+export async function writeCorpusFiles(corpus: Corpus): Promise<void> {
+  const json = JSON.stringify(corpus)
+  await writeFileAtomic(CORPUS_FILE, json)
+  await writeFileAtomic(CORPUS_GZ_FILE, gzipSync(Buffer.from(json, 'utf8'), { level: 9 }))
+}
+
+function assertCorpusShape(parsed: unknown, file: string): Corpus {
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    !Array.isArray((parsed as Corpus).entries) ||
+    !Array.isArray((parsed as Corpus).pages)
+  ) {
+    throw new Error(`Corpus at ${file} has the wrong shape. Delete it and re-run \`npm run drift\`.`)
+  }
+  return parsed as Corpus
+}
+
+function parseCorpus(raw: string, file: string): Corpus {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error(`Corpus at ${file} is not valid JSON. Delete it and re-run \`npm run drift\`.`)
+  }
+  return assertCorpusShape(parsed, file)
 }
 
 /** Read a corpus JSON from an explicit path. Exported so tests need no network. */
@@ -523,21 +589,24 @@ export async function readCorpusFile(file: string): Promise<Corpus> {
       `No corpus at ${file}. Build it with \`npm run drift\` (or fetchCorpus()) before starting the server.`,
     )
   }
-  let parsed: unknown
+  return parseCorpus(raw, file)
+}
+
+/** Read a gzipped corpus from an explicit path. Exported so tests need no network. */
+export async function readCorpusGzFile(file: string): Promise<Corpus> {
+  let buffer: Buffer
   try {
-    parsed = JSON.parse(raw)
+    buffer = await readFile(file)
   } catch {
-    throw new Error(`Corpus at ${file} is not valid JSON. Delete it and re-run \`npm run drift\`.`)
+    throw new Error(`No corpus at ${file}.`)
   }
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    !Array.isArray((parsed as Corpus).entries) ||
-    !Array.isArray((parsed as Corpus).pages)
-  ) {
-    throw new Error(`Corpus at ${file} has the wrong shape. Delete it and re-run \`npm run drift\`.`)
+  let raw: string
+  try {
+    raw = gunzipSync(buffer).toString('utf8')
+  } catch {
+    throw new Error(`Corpus at ${file} is not valid gzip data. Delete it and re-run \`fmhy-mcp prepare\`.`)
   }
-  return parsed as Corpus
+  return parseCorpus(raw, file)
 }
 
 // ---------------------------------------------------------------- public API
@@ -630,10 +699,83 @@ export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpu
   }
 }
 
+/** User-facing wording for a corpus that could not be loaded by any route. */
+export const CORPUS_UNAVAILABLE_MESSAGE =
+  'I could not load the FMHY index; run `npx fmhy-mcp prepare` once with internet'
+
 /**
- * Read the corpus that ships beside the package. Never touches the network;
- * the caller decides whether to call `fetchCorpus()` when this throws.
+ * Typed failure for the layered loader. `message` is the only field that ever
+ * reaches a tool result, and it is a plain sentence: never an absolute path,
+ * never a stack trace, never the word "MISSING".
  */
-export async function loadBundledCorpus(): Promise<Corpus> {
-  return readCorpusFile(CORPUS_FILE)
+export class CorpusUnavailableError extends Error {
+  readonly code = 'corpus_unavailable' as const
+  /** Diagnostic detail for stderr/logs only. Never render this to a user. */
+  readonly detail: string
+
+  constructor(detail: string) {
+    super(CORPUS_UNAVAILABLE_MESSAGE)
+    this.name = 'CorpusUnavailableError'
+    this.detail = detail
+  }
+}
+
+export function isCorpusUnavailableError(value: unknown): value is CorpusUnavailableError {
+  return value instanceof CorpusUnavailableError
+}
+
+async function readFirstAvailable(
+  sources: Array<{ file: string; read: (file: string) => Promise<Corpus> }>,
+): Promise<{ corpus: Corpus; from: string } | null> {
+  const attempts: string[] = []
+  for (const source of sources) {
+    try {
+      const corpus = await source.read(source.file)
+      return { corpus, from: source.file }
+    } catch (error) {
+      attempts.push(`${source.file}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  if (attempts.length) log(`no local corpus loaded (${attempts.join(' | ')})`)
+  return null
+}
+
+/**
+ * Load the corpus that ships beside the package.
+ *
+ * Order: plain `data/index.json` → `data/index.json.gz` → network fetch. Only if
+ * all three fail does it throw, and then it throws a {@link CorpusUnavailableError}
+ * whose message is a plain sentence a non-technical user can act on.
+ *
+ * Set `FMHY_OFFLINE=1` to skip the network step (useful in tests and cleanrooms
+ * that must prove the shipped files alone are enough).
+ */
+export async function loadBundledCorpus(
+  opts: { plain?: string; gz?: string; allowNetwork?: boolean } = {},
+): Promise<Corpus> {
+  const plain = opts.plain ?? CORPUS_FILE
+  const gz = opts.gz ?? CORPUS_GZ_FILE
+  const allowNetwork = opts.allowNetwork ?? process.env.FMHY_OFFLINE !== '1'
+
+  const loaded = await readFirstAvailable([
+    { file: plain, read: readCorpusFile },
+    { file: gz, read: readCorpusGzFile },
+  ])
+  if (loaded) return loaded.corpus
+
+  if (!allowNetwork) {
+    throw new CorpusUnavailableError(
+      `no corpus at the shipped locations (${plain}, ${gz}); network fallback disabled`,
+    )
+  }
+
+  try {
+    log('no shipped index found; fetching the corpus from upstream')
+    return await fetchCorpus()
+  } catch (error) {
+    throw new CorpusUnavailableError(
+      `no corpus at the shipped locations, and the network fetch failed: ` +
+        (error instanceof Error ? error.message : String(error)),
+    )
+  }
 }

@@ -19,10 +19,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   buildCandidates,
+  buildSearchCandidates,
   clearSiteCache,
   detectSite,
   probeCapability,
   resolveOnSite,
+  resolveTitleOnSite,
+  searchFallbackResult,
 } from '../src/sites.js'
 import type { Identity, SiteProfile } from '../src/types.js'
 
@@ -804,6 +807,94 @@ describe('resolveOnSite', () => {
 
     expect(result.proof).toBe('constructed')
     expect(result.evidence.join(' ')).toMatch(/does not mention/)
+  })
+})
+
+// ---------------------------------------------------------------- search fallback
+
+describe('search fallback (no thrown errors)', () => {
+  const searchProfile = profile({
+    domain: 'games.example',
+    archetypeTemplates: ['/game/:slug', '/search?q={q}'],
+    routes: ['/search?q={q}'],
+  })
+
+  it('builds the site search URL from a title alone', () => {
+    const candidates = buildSearchCandidates(searchProfile, 'Hades (2020)')
+    expect(candidates).toHaveLength(1)
+    expect(candidates[0]?.url).toBe('https://games.example/search?q=Hades%20(2020)')
+    expect(candidates[0]?.label).toBe('search')
+    expect(candidates[0]?.proof).toBe('constructed')
+  })
+
+  it('falls back to /search?q= and labels it as a guess when no template was detected', () => {
+    const candidates = buildSearchCandidates(profile({ domain: 'bare.example' }), 'Hades')
+    expect(candidates[0]?.url).toBe('https://bare.example/search?q=Hades')
+    expect(candidates[0]?.label).toContain('best guess')
+  })
+
+  it('returns candidates proof plus a search URL, never a made-up title page', () => {
+    const result = searchFallbackResult(
+      searchProfile,
+      { title: 'Hades', type: 'game' },
+      ['no games database'],
+    )
+
+    expect(result.proof).toBe('candidates')
+    expect(result.title).toBe('Hades')
+    expect(result.identity.type).toBe('game')
+    expect(result.identity.source).toBe('site-search')
+    expect(result.candidates.map((candidate) => candidate.url)).toEqual([
+      'https://games.example/search?q=Hades',
+    ])
+    expect(result.evidence.join(' ')).toContain('no games database')
+  })
+
+  it('resolves a game to a site search without touching identity providers', async () => {
+    const handle = stubFetch({})
+    const result = await resolveTitleOnSite({ title: 'Hades', type: 'game' }, searchProfile)
+
+    expect(result.proof).toBe('candidates')
+    expect(result.candidates[0]?.url).toBe('https://games.example/search?q=Hades')
+    expect(result.evidence.join(' ')).toMatch(/no reliable free database/)
+    // No provider and, being a search result, no page fetch either.
+    expect(handle.calls).toEqual([])
+  })
+
+  it('turns an unidentifiable title into a search result instead of throwing', async () => {
+    stubFetch({})
+    const result = await resolveTitleOnSite({ title: 'xyzzy', type: 'movie' }, searchProfile)
+
+    expect(result.proof).toBe('candidates')
+    expect(result.candidates[0]?.url).toBe('https://games.example/search?q=xyzzy')
+    expect(result.evidence.join(' ')).toMatch(/could not identify/)
+  })
+
+  it('turns empty input into a search result instead of throwing', async () => {
+    stubFetch({})
+    const result = await resolveTitleOnSite({ title: '   "  "  ', type: 'movie' }, searchProfile)
+
+    expect(result.proof).toBe('candidates')
+    expect(result.evidence.join(' ')).toMatch(/empty or unreadable/)
+    expect(result.candidates[0]?.url).toBe('https://games.example/search?q=')
+  })
+
+  it('resolveOnSite returns a search result, not an empty list, when nothing can be built', async () => {
+    const result = await resolveOnSite(
+      movieIdentity({ title: '', imdb: undefined, tmdb: undefined }),
+      searchProfile,
+    )
+
+    expect(result.proof).toBe('candidates')
+    expect(result.candidates.length).toBeGreaterThan(0)
+    expect(result.evidence.join(' ')).toMatch(/could not build a direct link/)
+  })
+
+  it('resolveOnSite never throws when a profile template is pathological', async () => {
+    const bad = profile({ domain: 'bad.example', archetypeTemplates: ['/watch/:id'] })
+    const result = await resolveOnSite(movieIdentity(), bad, { confirm: false })
+    expect(result.proof).toBeDefined()
+    expect(result.site).toBe('bad.example')
   })
 })
 

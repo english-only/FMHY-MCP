@@ -15,3 +15,6 @@ data/index.json.tmp
 # local only
 .notes/
 NOTES.local.md
+
+# npm pack output
+*.tgz

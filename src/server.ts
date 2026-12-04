@@ -15,7 +15,7 @@ import { fetchCorpus, loadBundledCorpus } from './corpus.js'
 import { diffCorpus, checkInvariants } from './drift.js'
 import { IdentityError, ensureTmdb, resolveIdentity } from './identity.js'
 import { EntityIndex } from './search.js'
-import { buildCandidates, detectSite, probeCapability, resolveOnSite } from './sites.js'
+import { buildCandidates, detectSite, probeCapability, resolveOnSite, resolveTitleOnSite } from './sites.js'
 import type { Corpus, ContentType, Entry, Identity } from './types.js'
 
 const BROWSER_ENABLED = process.env.FMHY_ENABLE_BROWSER === '1'
@@ -357,11 +357,38 @@ export function createServer(): McpServer {
 
       for (const title of titles) {
         let identity: Identity
+        let direct: Awaited<ReturnType<typeof resolveTitleOnSite>> | null = null
         try {
           identity = await resolveIdentity({ title, type: type as ContentType, season, episode })
         } catch (err) {
+          // No provider for this content type (games today). Never surface a stack
+          // trace or a dead end: fall through to the site's own search.
+          direct = await resolveTitleOnSite(
+            { title, type: type as ContentType, season, episode },
+            profile,
+            { confirm: Boolean(verify) },
+          )
           const msg = err instanceof IdentityError ? err.message : (err as Error).message
-          out.push(`### ${title}\n- could not identify: ${msg}`)
+          out.push(`### ${title}\n_${msg}_`)
+          identity = direct.identity
+        }
+
+        if (direct) {
+          const primary = direct.candidates[0]
+          if (primary) {
+            out.push(
+              [
+                `### 🔎 SEARCH THIS SITE — ${title}`,
+                `**${primary.url}**`,
+                '',
+                'I could not identify this title in a database, so I am sending you to the',
+                'site\'s own search instead of guessing a page address.',
+                ...(direct.evidence.length ? ['', `Why: ${direct.evidence[0]}`] : []),
+              ].join('\n')
+            )
+          } else {
+            out.push(`### ${title}\n_No search address could be built for this site._`)
+          }
           continue
         }
 

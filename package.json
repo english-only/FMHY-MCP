@@ -5,13 +5,16 @@
   "type": "module",
   "license": "MIT",
   "bin": { "fmhy-mcp": "dist/cli.js" },
-  "files": ["dist", "data"],
+  "files": ["dist", "data/index.json", "data/index.json.gz"],
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli.ts",
+    "prepare-index": "npm run build && node dist/cli.js prepare",
+    "prepack": "npm run build && node dist/cli.js prepare",
     "test": "vitest run",
     "test:watch": "vitest",
+    "cleanroom": "node scripts/cleanroom.mjs",
     "spike": "node spike/m0.mjs",
     "drift": "tsx src/cli.ts doctor --upstream"
   },

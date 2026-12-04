@@ -10,7 +10,10 @@
 
 import type { Entry, LinkRef, Rank, SectionNode } from './types.js'
 
-export const DEFAULT_PARSER_VERSION = 'fmhy-parse@1.0.0'
+// Bump whenever parsing behaviour changes. The corpus cache compares this: a
+// stale parse is rebuilt from cached markdown, so a parser fix reaches installed
+// users without needing a new upstream download.
+export const DEFAULT_PARSER_VERSION = 'fmhy-parse@1.1.0'
 
 /** U+2060 word joiner, zero-width space/joiners and BOM, used inside link labels. */
 const INVISIBLE = /[\u2060\u200B-\u200D\uFEFF]/g
@@ -306,6 +309,15 @@ function parseCollection(
     }
   }
 
+  // Bold name that also carries a label: `**Streaming: [Stream Site List](url)**`
+  // The link is the whole value, inside the bold fence.
+  const boldLabel = /^\*\*([^*\[\]]+?):\s*(\[[^\]]*\]\([^)]+\)[^*]*)\*\*$/.exec(text)
+  if (boldLabel) {
+    const name = (boldLabel[1] ?? '').trim()
+    const tail = (boldLabel[2] ?? '').trim()
+    if (name && /^\[[^\]]*\]\(/.test(tail)) return { name, tail, prefix: '' }
+  }
+
   // Plain name then ` - `: `IPFS Tools - [Resources](…)`
   const plain = /^([^*\[]+?)\s+-\s+(.*)$/.exec(text)
   if (plain) {
@@ -387,6 +399,14 @@ export function parseMarkdown(markdown: string, opts: ParseOptions): ParseResult
     if (!rest.startsWith('[')) {
       const stripped = rest.replace(/^\*\*\s*/, '')
       if (stripped !== rest) rest = stripped
+    }
+
+    // Some bullets hide the link behind a label: `**Streaming: [List](url)**`.
+    // Unwrap to the link so the normal path handles it. The link's own label is a
+    // better entry name than the category prefix, so the prefix is dropped.
+    const labelForm = /^([^*\[\]]{1,40}?):\s*(\[[^\]]*\]\([^)]+\)[^*]*?)\*\*$/.exec(rest)
+    if (labelForm && labelForm[1] && labelForm[2] && readLinkAt(labelForm[2].trim(), 0)) {
+      rest = labelForm[2].trim()
     }
 
     const primary = readLinkAt(rest, 0)

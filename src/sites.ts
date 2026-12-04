@@ -18,6 +18,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { IdentityError, isSearchOnlyType, resolveIdentity } from './identity.js'
+import type { IdentityInput } from './identity.js'
 import { confirmByRender, describeRender } from './render.js'
 
 import type {
@@ -25,6 +27,7 @@ import type {
   CapabilityKind,
   CapabilitySignal,
   CapabilityVerdict,
+  ContentType,
   Identity,
   Proof,
   ResolveCandidate,
@@ -943,9 +946,14 @@ function expandTemplate(
     const idTag = combo.tags.find((tag) => !tag.startsWith('season') && !tag.startsWith('episode'))
     const seasonTag = combo.tags.find((tag) => tag.startsWith('season'))
     const episodeTag = combo.tags.find((tag) => tag.startsWith('episode'))
+    // Only print "S1E2" when both numbers are actually known. A placeholder tag
+    // with no value (e.g. `:s`) used to leak through as "S?E?".
     const seasonEpisode =
-      seasonTag && episodeTag
-        ? [`S${seasonTag.split(' ')[1] ?? '?'}E${episodeTag.split(' ')[1] ?? '?'}`]
+      seasonTag &&
+      episodeTag &&
+      identity.season !== undefined &&
+      identity.episode !== undefined
+        ? [`S${identity.season}E${identity.episode}`]
         : []
     const label = [idTag, ...seasonEpisode].filter(Boolean).join(' \u00b7 ') || undefined
     out.push({ url: absolute, ...(label ? { label } : {}), proof: 'constructed' })
@@ -1007,6 +1015,146 @@ export function buildCandidates(profile: SiteProfile, identity: Identity): Resol
   if (pool.length) return pool.slice(0, MAX_CANDIDATES)
   return dedupe(search).slice(0, MAX_CANDIDATES)
 }
+
+// ---------------------------------------------------------------- search fallback
+
+const EDGE_QUOTES = /^[\s"'`\u2018\u2019\u201c\u201d]+|[\s"'`\u2018\u2019\u201c\u201d]+$/g
+
+/**
+ * The title as the person typed it, cleaned just enough to put in a search box.
+ * Never throws, and may return `''` for unusable input.
+ */
+export function readableTitle(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value
+    .normalize('NFKC')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(EDGE_QUOTES, '')
+    .trim()
+}
+
+/**
+ * The site's own search page, with the title filled in.
+ *
+ * This is what we hand over when we cannot identify a title (games have no
+ * keyless provider, a title may be misspelled, a provider may be down). It
+ * never guesses a title page: a search URL that the site itself serves is
+ * honest, while `/watch/<guessed-slug>` is not.
+ *
+ * When a profile has no detected search template we still offer the common
+ * `/search?q=` address, labelled as a guess, because a search page the user can
+ * correct beats no next step at all.
+ */
+export function buildSearchCandidates(profile: SiteProfile, title: string): ResolveCandidate[] {
+  const origin = originFor(profile.domain)
+  const query = readableTitle(title)
+  const encoded = encodeURIComponent(query)
+  const templates = [...new Set([...profile.archetypeTemplates, ...profile.routes])].filter(
+    (template) => template.includes('{q}') || /:query\b/.test(template),
+  )
+
+  const out: ResolveCandidate[] = []
+  for (const template of templates) {
+    const path = template.replace(/\{q\}/g, encoded).replace(/:query\b/g, encoded)
+    try {
+      out.push({ url: new URL(path, origin).href, label: 'search', proof: 'constructed' })
+    } catch {
+      // A malformed template is skipped; the generic fallback below still helps.
+    }
+  }
+
+  if (!out.length) {
+    try {
+      out.push({
+        url: new URL(`/search?q=${encoded}`, origin).href,
+        label: 'search page (best guess)',
+        proof: 'constructed',
+      })
+    } catch {
+      return []
+    }
+  }
+
+  const seen = new Set<string>()
+  return out.filter((candidate) => {
+    if (seen.has(candidate.url)) return false
+    seen.add(candidate.url)
+    return true
+  })
+}
+
+interface SearchFallbackInput {
+  title: unknown
+  type?: unknown
+  season?: number
+  episode?: number
+}
+
+const CONTENT_TYPE_VALUES: readonly ContentType[] = [
+  'movie',
+  'tv',
+  'anime',
+  'book',
+  'comic',
+  'manga',
+  'music',
+  'game',
+  'software',
+]
+
+function coerceType(value: unknown): ContentType {
+  return typeof value === 'string' && (CONTENT_TYPE_VALUES as readonly string[]).includes(value)
+    ? (value as ContentType)
+    : 'movie'
+}
+
+/**
+ * A title-only result: the site's search page plus an honest explanation of why
+ * we did not build a title link. `proof: 'candidates'` says a human must pick.
+ * Never throws.
+ */
+export function searchFallbackResult(
+  profile: SiteProfile,
+  input: SearchFallbackInput,
+  reasons: string[],
+): ResolveResult {
+  const title = readableTitle(input.title)
+  const type = coerceType(input.type)
+  const identity: Identity = {
+    type,
+    title,
+    source: 'site-search',
+    proof: 'candidates',
+    ...(input.season !== undefined ? { season: input.season } : {}),
+    ...(input.episode !== undefined ? { episode: input.episode } : {}),
+  }
+
+  const candidates = buildSearchCandidates(profile, title)
+  const evidence = [...reasons]
+
+  if (title) {
+    evidence.push(
+      `Instead of guessing a page address, I am giving you the site's own search for "${title}".`,
+    )
+  } else {
+    evidence.push(
+      'No usable title was given, so I can only point at the site itself; type the title into its search.',
+    )
+  }
+  if (candidates.length) evidence.push(`Search: ${candidates[0]?.url}`)
+
+  return {
+    title,
+    identity,
+    site: profile.domain,
+    candidates,
+    proof: 'candidates',
+    evidence,
+  }
+}
+
+// ---------------------------------------------------------------- resolve
 
 // ---------------------------------------------------------------- capability
 
@@ -1395,26 +1543,60 @@ function idFromPath(url: string): string | undefined {
  * proves nothing, so the candidate stays `constructed` and a browser is named.
  * A server-rendered host is only `verified` when the body mentions the title or
  * an id. Several passing URLs return `candidates`, never a silent pick.
+ *
+ * Leaving this function with a thrown error is a bug, not a result: for a normal
+ * question ("can I get Hades on this site?"), a stack trace in the chat window
+ * looks like a crash. Anything unresolvable comes back as a search result.
  */
 export async function resolveOnSite(
   identity: Identity,
   profile: SiteProfile,
   opts: { confirm?: boolean } = {},
 ): Promise<ResolveResult> {
+  try {
+    return await resolveIdentityOnSite(identity, profile, opts)
+  } catch (error) {
+    return searchFallbackResult(
+      profile,
+      { title: identity.title, type: identity.type, season: identity.season, episode: identity.episode },
+      [
+        `I could not build a direct link for "${identity.title}" on ${profile.domain}.`,
+        `Reason: ${error instanceof Error ? error.message : String(error)}`,
+      ],
+    )
+  }
+}
+
+async function resolveIdentityOnSite(
+  identity: Identity,
+  profile: SiteProfile,
+  opts: { confirm?: boolean },
+): Promise<ResolveResult> {
+  // Types with no keyless provider never get a guessed page. A slug such as
+  // /watch/hades is a URL we made up; the site's own search is a URL it serves.
+  if (isSearchOnlyType(identity.type)) {
+    return searchFallbackResult(
+      profile,
+      { title: identity.title, type: identity.type, season: identity.season, episode: identity.episode },
+      [
+        `There is no reliable free database for ${identity.type}s, so I did not guess a page address.`,
+        `Search ${profile.domain} for "${identity.title}" and open the result it shows.`,
+      ],
+    )
+  }
+
   const candidates = buildCandidates(profile, identity)
   const evidence: string[] = []
 
   if (!candidates.length) {
-    return {
-      title: identity.title,
-      identity,
-      site: profile.domain,
-      candidates: [],
-      proof: 'constructed',
-      evidence: [
-        'no route template could be filled from this identity (no matching id and no slug)',
+    return searchFallbackResult(
+      profile,
+      { title: identity.title, type: identity.type, season: identity.season, episode: identity.episode },
+      [
+        `I could not build a direct link for "${identity.title}" on ${profile.domain}: ` +
+          'no route template matched this identity (no matching id and no slug).',
       ],
-    }
+    )
   }
 
   if (profile.softHost) {
@@ -1609,3 +1791,55 @@ export async function resolveOnSite(
     ...(needsBrowser ? { needsBrowser } : {}),
   }
 }
+
+/**
+ * Title → link, in one call, with no path that throws.
+ *
+ * - A search-only type (games) skips identity resolution and goes straight to the
+ *   site's own search, because no keyless database can name the page.
+ * - A title no provider can identify (`IdentityError`) becomes a search result.
+ * - Bad input (`invalid_input`) becomes a search result too, with a plain hint.
+ *
+ * Callers that *want* the typed error (for logging, or an internal batch) should
+ * keep using {@link resolveIdentity}; this is the user-facing path.
+ */
+export async function resolveTitleOnSite(
+  query: IdentityInput,
+  profile: SiteProfile,
+  opts: { confirm?: boolean } = {},
+): Promise<ResolveResult> {
+  const title = readableTitle(query.title)
+  const type = coerceType(query.type)
+
+  if (isSearchOnlyType(type)) {
+    return searchFallbackResult(
+      profile,
+      { title, type, season: query.season, episode: query.episode },
+      [
+        `There is no reliable free database for ${type}s, so I skipped identifying this title and did not guess a page address.`,
+      ],
+    )
+  }
+
+  let identity: Identity
+  try {
+    identity = await resolveIdentity(query)
+  } catch (error) {
+    const detail =
+      error instanceof IdentityError
+        ? error.code === 'invalid_input'
+          ? 'the title was empty or unreadable'
+          : error.message
+        : error instanceof Error
+          ? error.message
+          : String(error)
+    return searchFallbackResult(
+      profile,
+      { title, type, season: query.season, episode: query.episode },
+      [`I could not identify "${title}" as a ${type}: ${detail}`],
+    )
+  }
+
+  return resolveOnSite(identity, profile, opts)
+}
+

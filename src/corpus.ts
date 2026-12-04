@@ -552,6 +552,7 @@ export async function readCorpusFile(file: string): Promise<Corpus> {
 export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpus> {
   const started = Date.now()
   const force = opts.force === true
+  const parserVersion = DEFAULT_PARSER_VERSION
   const meta = await readMeta()
   const cached = () => readCorpusFile(CORPUS_FILE).catch(() => null)
 
@@ -559,11 +560,20 @@ export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpu
     const first = await requestTarball(force ? null : (meta?.etag ?? null))
     if (first.notModified) {
       const corpus = await cached()
-      if (corpus) {
+      // A 304 means the *source* is unchanged, not that our parser is. If the
+      // parser changed, the cached parse is stale and must be rebuilt from the
+      // cached markdown, or a parser fix would never reach an installed user.
+      if (corpus && corpus.parserVersion === parserVersion) {
         log(`upstream unchanged (304); served cached corpus in ${Date.now() - started}ms`)
         return corpus
       }
-      log('upstream returned 304 but no parsed corpus is cached; re-fetching unconditionally')
+      if (corpus) {
+        log(
+          `upstream unchanged (304) but parser is ${parserVersion} (cached ${corpus.parserVersion}); re-parsing cached markdown`,
+        )
+      } else {
+        log('upstream returned 304 but no parsed corpus is cached; re-fetching unconditionally')
+      }
     }
 
     let tarball = first.buffer

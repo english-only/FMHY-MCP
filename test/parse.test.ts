@@ -33,7 +33,7 @@ describe('parseMarkdown: real video.md', () => {
     expect(entry!.fmhyUrl).toBe('https://fmhy.net/video/#stream-aggregators')
     expect(entry!.id).toBe('video:stream-aggregators:sweetfox')
     expect(entry!.isIndex).toBe(false)
-    expect(entry!.parserVersion).toBe('fmhy-parse@1.0.0')
+    expect(entry!.parserVersion).toBe('fmhy-parse@1.1.0')
   })
 
   it('splits descriptor links into metaLinks', () => {
@@ -223,5 +223,48 @@ describe('duplicate entry names', () => {
     expect(entries).toHaveLength(2)
     expect(new Set(entries.map((entry) => entry.id)).size).toBe(2)
     expect(duplicates).toBe(1)
+  })
+})
+
+describe('second entry grammar (unlinked tool collections)', () => {
+  const md = [
+    '## Tools',
+    '',
+    '* **Spotify Tools** - [Friend Activity](https://spotivity.me/) / [Mute Ads](https://play.google.com/store/apps/x)',
+    '* IPFS Tools - [Resources](https://awesome.ipfs.tech/) / [Extension](https://github.com/ipfs/ipfs-companion)',
+    '* **Streaming: [Stream Site List](https://example.com/video/)**',
+    '* Human Interface Guidelines: [Windows](https://learn.microsoft.com/) / [Gnome](https://developer.gnome.org/)',
+  ].join('\n')
+
+  const result = parseMarkdown(md, { page: 'misc', sourceSha: 'test' })
+
+  it('models an unlinked bold name with linked parts', () => {
+    const e = result.entries.find((x) => x.name === 'Spotify Tools')
+    expect(e).toBeDefined()
+    expect(e!.primaryUrl).toBe('https://spotivity.me/')
+    expect(e!.alternates.map((a) => a.url)).toContain('https://play.google.com/store/apps/x')
+  })
+
+  it('models an unlinked plain name with a dash separator', () => {
+    const e = result.entries.find((x) => x.name === 'IPFS Tools')
+    expect(e).toBeDefined()
+    expect(e!.primaryUrl).toBe('https://awesome.ipfs.tech/')
+    expect(e!.alternates).toHaveLength(1)
+  })
+
+  it('unwraps a labelled bold link', () => {
+    const e = result.entries.find((x) => x.name === 'Stream Site List')
+    expect(e).toBeDefined()
+    expect(e!.primaryUrl).toBe('https://example.com/video/')
+  })
+
+  it('models a colon-prefixed collection', () => {
+    const e = result.entries.find((x) => x.name === 'Human Interface Guidelines')
+    expect(e).toBeDefined()
+    expect(e!.alternates).toHaveLength(1)
+  })
+
+  it('leaves nothing quarantined for these shapes', () => {
+    expect(result.quarantine).toEqual([])
   })
 })

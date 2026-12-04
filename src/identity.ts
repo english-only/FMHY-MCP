@@ -10,9 +10,18 @@
  * Providers (all keyless):
  *   movie/tv        cinemeta (Stremio)
  *   anime/manga     AniList GraphQL
- *   book/comic      Open Library
+ *   book            Open Library
+ *   comic           AniList MANGA first, then Open Library (comics often have an
+ *                   AniList/MAL entry, but not always; a non-exact AniList hit
+ *                   never blocks the book fallback)
  *   music           MusicBrainz (descriptive UA, ≤ 1 request/second)
  *   software        GitHub repository search
+ *
+ * `game` deliberately has no provider: there is no trustworthy keyless games
+ * database. Callers should skip identity resolution for it (see
+ * {@link isSearchOnlyType}) and hand the user the site's own search instead.
+ * `resolveIdentity` still throws `unsupported_type`, so a caller that wants the
+ * typed error can still get it; the site resolve path catches it.
  *
  * Results are cached in memory and on disk (`data/cache/identity.json`,
  * atomic tmp+rename). Cache entries expire after 30 days; a corrupt cache file
@@ -425,15 +434,34 @@ function providersFor(type: ContentType): Provider[] {
     case 'manga':
       return [{ name: 'anilist', run: (title) => anilist(title, 'MANGA'), authoritative: true }]
     case 'book':
-    case 'comic':
       return [{ name: 'openlibrary', run: (title) => openLibrary(title) }]
+    case 'comic':
+      // Comics frequently share an AniList/MAL entry with their manga edition,
+      // but many do not. Not authoritative: a non-exact AniList hit falls through
+      // to Open Library, which may still have the exact work.
+      return [
+        { name: 'anilist', run: (title) => anilist(title, 'MANGA') },
+        { name: 'openlibrary', run: (title) => openLibrary(title) },
+      ]
     case 'music':
       return [{ name: 'musicbrainz', run: (title) => musicBrainz(title) }]
     case 'software':
       return [{ name: 'github', run: (title) => github(title) }]
     case 'game':
+      // No trustworthy keyless provider exists; do not invent one.
       return []
   }
+}
+
+/**
+ * Types with no identity provider on purpose. Callers must skip
+ * {@link resolveIdentity} for these and offer a site search instead.
+ */
+export const SEARCH_ONLY_TYPES: readonly ContentType[] = ['game']
+
+/** True when a type is resolved by site search rather than an identity provider. */
+export function isSearchOnlyType(type: ContentType): boolean {
+  return SEARCH_ONLY_TYPES.includes(type)
 }
 
 /**
@@ -643,10 +671,13 @@ async function resolve(input: ReturnType<typeof normalizeInput>): Promise<Identi
 
   const providers = providersFor(input.type)
   if (!providers.length) {
+    const hint = isSearchOnlyType(input.type)
+      ? `search the site for '${input.title}' directly instead of resolving an id. ` +
+        'Keyless types are movie, tv, anime, manga, book, comic, music and software'
+      : 'try movie, tv, anime, manga, book, comic, music or software'
     throw new IdentityError(
       'unsupported_type',
-      `no identity provider is configured for type '${input.type}'; ` +
-        'try movie, tv, anime, manga, book, comic, music or software',
+      `no identity provider is configured for type '${input.type}'; ${hint}`,
     )
   }
 
@@ -697,7 +728,8 @@ async function resolve(input: ReturnType<typeof normalizeInput>): Promise<Identi
  * @throws {IdentityError} when no provider has a plausible result, or the type
  *   has no configured provider. The message says what to change.
  */
-export async function resolveIdentity(input: IdentityInput): Promise<Identity> {  const normalized = normalizeInput(input)
+export async function resolveIdentity(input: IdentityInput): Promise<Identity> {
+  const normalized = normalizeInput(input)
   const file = cacheFile()
   const key = cacheKey(normalized.type, normalized.title, normalized.year, normalized.season, normalized.episode)
   const memoryKey = `${file}\u0000${key}`

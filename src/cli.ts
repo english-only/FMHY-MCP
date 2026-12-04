@@ -34,7 +34,9 @@ async function cmdServe() {
 }
 
 async function cmdPrepare() {
-  const corpus = await fetchCorpus()
+  // `prepare` exists to fetch: it must work even when a shell exported
+  // FMHY_OFFLINE=1 for the server.
+  const corpus = await fetchCorpus({ ignoreOffline: true })
   const idx = new EntityIndex(corpus)
   await writeCorpusFiles(corpus)
   console.log(
@@ -46,7 +48,7 @@ async function cmdPrepare() {
 async function cmdRefresh(apply: boolean) {
   const prev = await loadBundledCorpus().catch(() => null)
   // Conditional, not forced: an unchanged upstream answers 304 in ~1.4 s.
-  const next = await fetchCorpus()
+  const next = await fetchCorpus({ ignoreOffline: true })
 
   if (!prev) {
     console.log('No local corpus to compare against; writing fresh index.')
@@ -100,7 +102,7 @@ async function cmdDoctor(upstream: boolean) {
   if (!upstream) return
 
   console.log('\n--- inspecting upstream ---')
-  const next = await fetchCorpus()
+  const next = await fetchCorpus({ ignoreOffline: true })
   const prev = await loadBundledCorpus().catch(() => null)
   if (!prev) {
     console.log(`upstream: ${next.entries.length} entries across ${next.pages.length} pages`)

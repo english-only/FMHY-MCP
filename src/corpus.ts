@@ -628,15 +628,24 @@ export async function readCorpusGzFile(file: string): Promise<Corpus> {
  * Fetch, parse and cache the upstream corpus.
  *
  * Never throws for a network failure as long as a parsed corpus exists on disk:
- * the cached copy is returned. Throws only when every source fails and there is
- * nothing cached, because the alternative is silently serving an empty wiki.
+ * the cached copy is returned. Throws {@link CorpusUnavailableError} only when
+ * every source fails and there is nothing cached, because the alternative is
+ * silently serving an empty wiki.
+ *
+ * `ignoreOffline` bypasses `FMHY_OFFLINE=1`. The CLI verbs that exist to fetch
+ * (`prepare`, `refresh`) set it, so an environment exported for a server run
+ * does not silently disable an explicit network command.
  */
-export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpus> {
+export async function fetchCorpus(opts: { force?: boolean; ignoreOffline?: boolean } = {}): Promise<Corpus> {
   const started = Date.now()
   const force = opts.force === true
   const parserVersion = DEFAULT_PARSER_VERSION
   const meta = await readMeta()
-  const cached = () => readCorpusFile(CORPUS_FILE).catch(() => null)
+  const cached = () => readLocalCorpusQuiet()
+
+  if (process.env.FMHY_OFFLINE === '1' && !opts.ignoreOffline) {
+    throw new CorpusUnavailableError('network access disabled by FMHY_OFFLINE=1')
+  }
 
   if (lastFetchFailure && Date.now() - lastFetchFailure.at < FETCH_FAILURE_MEMO_MS) {
     throw new CorpusUnavailableError(`recent fetch failure: ${lastFetchFailure.error}`)
@@ -679,6 +688,7 @@ export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpu
     const sourceSha = await resolveSourceSha(tarball, sources)
     const corpus = buildCorpus(sources, sourceSha, fetchedAt)
     await persist(sources, corpus, { etag, sourceSha, fetchedAt, path: 'tarball' })
+    lastFetchFailure = null
     log(
       `tarball: ${corpus.pages.length} pages, ${corpus.entries.length} entries, ` +
         `${corpus.quarantine.length} quarantined in ${Date.now() - started}ms`,
@@ -697,6 +707,7 @@ export async function fetchCorpus(opts: { force?: boolean } = {}): Promise<Corpu
         fetchedAt,
         path: 'raw',
       })
+      lastFetchFailure = null
       log(
         `raw: ${corpus.pages.length} pages, ${corpus.entries.length} entries, ` +
           `${corpus.quarantine.length} quarantined in ${Date.now() - started}ms`,
@@ -752,7 +763,24 @@ async function readFirstAvailable(
       attempts.push(`${source.file}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
-  if (attempts.length) log(`no local corpus loaded (${attempts.join(' | ')})`)
+  if (attempts.length && process.env.FMHY_DEBUG === '1') {
+    log(`no local corpus loaded (${attempts.join(' | ')})`)
+  }
+  return null
+}
+
+/** Local corpus from whichever shipped file exists; used for cache fallbacks. */
+async function readLocalCorpusQuiet(): Promise<Corpus | null> {
+  for (const [file, read] of [
+    [CORPUS_FILE, readCorpusFile],
+    [CORPUS_GZ_FILE, readCorpusGzFile],
+  ] as const) {
+    try {
+      return await read(file)
+    } catch {
+      // try the next location
+    }
+  }
   return null
 }
 

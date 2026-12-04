@@ -18,13 +18,14 @@ fmhy/edit markdown  →  parser (src/parse.ts)  →  corpus (src/corpus.ts)  →
 2. **Parser.** `src/parse.ts` walks the markdown: headings become sections, `* …`
    bullets become entries, and the first link in a bullet becomes the entry's
    `primaryUrl`. A bullet it cannot model goes into `quarantine` — it is **never**
-   silently dropped. 4xx/5xx and "malformed" bullets are not the same thing.
+   silently dropped. A bullet we cannot model is not the same as a bad URL; both are
+   reported, separately.
 3. **Corpus.** `src/corpus.ts` stitches pages, sections, entries and notes into one
    `Corpus`, attaches critical warnings by following each entry's note links, and
    marks entries that appear on `unsafe.md` or `recently-removed.md`.
 4. **Index.** `src/search.ts` builds the search index FMHY's own site uses
-   (tokenizer, term processing, field boosts). `data/index.json` is the built
-   artefact; `fmhy-mcp prepare` writes it.
+   (tokenizer, term processing, field boosts). `data/index.json` (plus a compressed
+   `data/index.json.gz` twin) is the built artefact; `fmhy-mcp prepare` writes both.
 
 If a page starts using syntax the parser does not understand, it shows up in
 `quarantine`, in `fmhy-mcp doctor`, and in the drift report — not as a silent gap.
@@ -71,7 +72,7 @@ node dist/cli.js doctor          # prints the quarantined bullet count
 npm run drift                    # full invariant report against upstream
 ```
 
-Current state of the bundled corpus: `16358 entries`, `40 quarantined` → `0.24%`.
+Current state of the bundled corpus: `16392 entries`, `6 quarantined` → `0.04%`.
 
 Other invariants that will block an apply:
 
@@ -92,5 +93,6 @@ needs a test in `test/`.
   on Node 20 with no secrets.
 - Keep the diff focused; do not reformat files you are not changing.
 - Do not commit `data/corpus/` or `data/cache/` — they are generated and gitignored.
-  `data/index.json` is committed on purpose so an install works offline.
+  The built index (`data/index.json`, or its compressed twin) is committed on purpose so
+  an install works offline.
 - Never commit a token, a `.env` file, or a real user's search history.

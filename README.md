@@ -32,6 +32,9 @@ this exactly as written:
 Then fully quit the app and open it again. If your app shows a list of tools, you
 should now see six of them, including one called `fmhy_search`.
 
+If the app says it cannot find `fmhy-mcp`, the program has not been published online
+yet. Tell whoever gave you this file — the steps for them are in `RELEASE.md`.
+
 That is the whole setup. No account, no sign-up, no key to paste.
 
 ## Step 3 — ask for something
@@ -102,13 +105,15 @@ check, and points you at the site's own search as the reliable way in:
   a file, or fetch a torrent for you.
 - **It cannot always prove a link.** When a site hides its pages from the outside, you
   get ⚠️ and a search link instead of ✅. That is on purpose.
-- **Games can be found but not pinned down.** It can show you sites that carry games,
-  but it cannot give you the exact page for a game title, because there is no reliable
-  public list of game IDs to match against. Ask it for the site, then search on the site.
+- **Games can be found but not pinned down.** It can show you sites that carry games, but it
+  cannot give you the exact page for a game title, because there is no reliable public list
+  of game IDs to match against. Instead it hands you that site's own search link for the
+  game, which is the honest answer.
 - **Some sites block it entirely.** A number of sites refuse all automated requests.
   Those come back as "could not check", not as a working link.
-- **It needs an internet connection**, and it reads the FMHY list as it was on the day
-  the copy was made. Ask your AI to refresh it if you want the newest entries.
+- **It needs an internet connection to check pages**, and it reads the FMHY list as it
+  was on the day the copy was made. Ask your AI to refresh it if you want the newest
+  entries.
 - **It only knows what FMHY lists.** If FMHY does not mention a site, neither does this.
 - **Nothing opens on your computer without your permission.** There is an optional
   browser check that is switched off unless you turn it on, and even then it asks you
@@ -130,8 +135,9 @@ FMHY does not host files, and neither does this.
 
 ## What this is
 
-An MCP server over the FMHY corpus. Seven intent tools, not endpoint mirrors; static
-reference lives in resources so it costs no tool-catalog tokens.
+An MCP server over the FMHY corpus. Six tools by default plus one opt-in browser
+fallback, not endpoint mirrors; static reference lives in resources so it costs no
+tool-catalog tokens.
 
 It is not a scraper. FMHY is markdown in [`fmhy/edit`](https://github.com/fmhy/edit), so
 this reads the source directly — no crawling, no selectors to break.
@@ -143,7 +149,17 @@ npm i -g fmhy-mcp
 ```
 
 That is enough: the published package ships a ready-made index, so there is no build
-step. `fmhy-mcp prepare` exists if you want to rebuild it from upstream yourself.
+step. It contains both `data/index.json` and a compressed `data/index.json.gz` twin, and
+the server reads whichever is present — the plain file first, the compressed one if it
+is missing. If neither is found on a first run, the server attempts one download from
+upstream before giving up.
+
+If it ever tells you *"I could not load the FMHY index"*, run this once with internet and
+then try again:
+
+```bash
+npx fmhy-mcp prepare
+```
 
 Or run it without installing, which is what the config block above does:
 
@@ -184,7 +200,7 @@ fmhy/edit markdown → src/parse.ts → src/corpus.ts → src/search.ts → tool
 
 - **The corpus is one request**: `codeload.github.com/fmhy/edit/tar.gz/refs/heads/main`.
   A conditional `GET` returns `304` when nothing changed.
-- **Parsing** is ~90–150 ms for 2.0 MB (~16k entries) on this machine.
+- **Parsing** is roughly 100–150 ms for 2.0 MB (~16k entries) on this machine.
 - **Search mirrors FMHY's own tuning** — the site publishes its `tokenize` /
   `processTerm` / `boostDocument` config, so results behave like the site's search box.
 - **Capability is read from the site's own JS bundle.** `cinelite.xyz` renders an empty
@@ -237,11 +253,19 @@ export FMHY_ENABLE_BROWSER=1
 
 ```bash
 fmhy-mcp              # run the server
-fmhy-mcp prepare      # build/refresh the local index
+fmhy-mcp prepare      # rebuild the local index from upstream (writes index.json + .gz)
 fmhy-mcp refresh      # dry-run drift report  (--apply to adopt)
 fmhy-mcp doctor       # local state          (--upstream to inspect FMHY)
 fmhy-mcp verify "Inception" SweetFox
 ```
+
+`prepare` writes both `data/index.json` and `data/index.json.gz`, so a later move or a
+compressed-only install still works. It is the repair command for the message
+*"I could not load the FMHY index"*, and it is the only command that needs internet.
+
+Set `FMHY_OFFLINE=1` to forbid network access entirely (the server then relies only on
+the shipped index). `prepack` runs `npm run build && node dist/cli.js prepare`, so the
+tarball always contains a freshly built pair.
 
 ## Development
 
@@ -253,8 +277,8 @@ npm run build
 FMHY_LIVE=1 npx vitest run   # opt-in live network checks
 ```
 
-The corpus is committed at `data/index.json` so an install works offline.
-`data/corpus/` and `data/cache/` are generated and gitignored. See
+The built index (`data/index.json`, or its compressed twin) is committed so an install
+works offline. `data/corpus/` and `data/cache/` are generated and gitignored. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for the parser rule and
 [RELEASE.md](RELEASE.md) for what is and is not proven.
 
@@ -265,8 +289,8 @@ The corpus is committed at `data/index.json` so an install works offline.
 - Streaming sites that answer 403 to everything are reported as `unverifiable`.
 - Domains rotate weekly; FMHY's `Status` and `Mirrors` links are followed before calling
   a link dead.
-- `game` has no identity provider, so `fmhy_resolve` refuses it by name and points at
-  site search instead.
+- `game` has no identity provider, so `fmhy_resolve` refuses to guess an ID and returns the
+  site's own search URL instead.
 - This is an index and navigation layer. It does not host, extract or download
   anything, and it will not fetch a stream or a torrent for you.
 

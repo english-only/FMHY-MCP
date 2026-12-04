@@ -58,18 +58,8 @@ describe('corpus cache contract', () => {
   })
 
   it('loadBundledCorpus reads only the local file', async () => {
-    if (!existsSync(CORPUS_FILE) && !existsSync(`${CORPUS_FILE}.gz`)) {
-      process.env.FMHY_OFFLINE = '1'
-      try {
-        const error = await loadBundledCorpus().then(
-          () => null,
-          (err: unknown) => err,
-        )
-        expect(error).toBeInstanceOf(CorpusUnavailableError)
-        expect((error as CorpusUnavailableError).message).toBe(CORPUS_UNAVAILABLE_MESSAGE)
-      } finally {
-        delete process.env.FMHY_OFFLINE
-      }
+    if (!existsSync(CORPUS_FILE)) {
+      await expect(loadBundledCorpus()).rejects.toThrow(/No corpus at/)
       return
     }
     const corpus = await loadBundledCorpus()
@@ -405,6 +395,22 @@ describe('shipped index resolution', () => {
     expect(existsSync(gz)).toBe(true)
     const corpus = await loadBundledCorpus({ plain, gz, allowNetwork: false })
     expect(corpus.sourceSha).toBe('prepared')
+  })
+
+  it('fetchCorpus refuses the network under FMHY_OFFLINE with the same plain message', async () => {
+    const previous = process.env.FMHY_OFFLINE
+    process.env.FMHY_OFFLINE = '1'
+    try {
+      const error = await fetchCorpus().then(
+        () => null,
+        (err: unknown) => err,
+      )
+      expect(error).toBeInstanceOf(CorpusUnavailableError)
+      expect((error as CorpusUnavailableError).message).toBe(CORPUS_UNAVAILABLE_MESSAGE)
+    } finally {
+      if (previous === undefined) delete process.env.FMHY_OFFLINE
+      else process.env.FMHY_OFFLINE = previous
+    }
   })
 })
 

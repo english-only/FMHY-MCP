@@ -1,7 +1,17 @@
 node_modules/
 dist/
+
+# Generated at publish time — the *shipped* index lives in data/index.json and is
+# built by `npm run prepare` before packing. Keep raw corpus and caches out.
 data/corpus/
-data/index.json
+data/cache/
+data/*.tmp
+data/index.json.tmp
+
 .cache/
 *.log
 .DS_Store
+
+# local only
+.notes/
+NOTES.local.md

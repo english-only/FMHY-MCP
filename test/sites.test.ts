@@ -424,6 +424,43 @@ describe('buildCandidates', () => {
     const identity = movieIdentity({ title: '', imdb: undefined, tmdb: undefined })
     expect(buildCandidates(stremio, identity)).toEqual([])
   })
+
+  it('labels a known season/episode as S1E2', () => {
+    const identity = movieIdentity({
+      type: 'tv',
+      title: 'Breaking Bad',
+      imdb: 'tt0903747',
+      season: 1,
+      episode: 2,
+    })
+    const labels = buildCandidates(stremio, identity)
+      .filter((candidate) => candidate.url === 'https://cinelite.xyz/watch/tv/tt0903747/1/2')
+      .map((candidate) => candidate.label)
+
+    expect(labels[0]).toContain('S1E2')
+    expect(labels.join(' ')).not.toContain('?')
+  })
+
+  it('omits the episode marker entirely when season/episode are unknown', () => {
+    const identity = movieIdentity({
+      type: 'tv',
+      title: 'Breaking Bad',
+      imdb: 'tt0903747',
+      season: undefined,
+      episode: undefined,
+    })
+    const withQuery = profile({
+      domain: 'q.example',
+      archetypeTemplates: ['/watch/:id?s=:s&e=:e&q={q}'],
+    })
+
+    // The `?s=:s` half cannot be filled, so that template yields nothing at all;
+    // what matters is that no label ever contains the old "S?E?" placeholder.
+    const labels = [...buildCandidates(withQuery, identity), ...buildCandidates(stremio, identity)]
+      .map((candidate) => candidate.label ?? '')
+      .join(' ')
+    expect(labels).not.toMatch(/S\?E\?/)
+  })
 })
 
 // ---------------------------------------------------------------- probeCapability

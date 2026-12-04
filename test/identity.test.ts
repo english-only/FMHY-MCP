@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { IdentityError, clearIdentityCache, resolveIdentity } from '../src/identity.js'
+import {
+  IdentityError,
+  SEARCH_ONLY_TYPES,
+  clearIdentityCache,
+  isSearchOnlyType,
+  resolveIdentity,
+} from '../src/identity.js'
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/identity/', import.meta.url))
 
@@ -285,13 +291,69 @@ describe('openlibrary (book / comic)', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('limit=5')
   })
 
-  it('treats comics as books', async () => {
-    providerFetch()
+  it('treats comics as AniList manga first, then Open Library for an exact title', async () => {
+    const fetchMock = providerFetch()
 
     const identity = await resolveIdentity({ title: 'The Hobbit', type: 'comic' })
 
+    // AniList is asked first, for MANGA specifically.
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://graphql.anilist.co')
+    const anilistBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { query: string }
+    expect(anilistBody.query).toContain('type: MANGA')
+
+    // The fixture's titles do not equal the query, so AniList yields only a
+    // candidate; the exact Open Library hit must win.
+    expect(identity).toMatchObject({
+      type: 'comic',
+      title: 'The Hobbit',
+      year: 1937,
+      openlibrary: '/works/OL27482W',
+      source: 'openlibrary',
+      proof: 'verified',
+    })
+    expect(identity.anilist).toBeUndefined()
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('openlibrary.org'))).toBe(true)
+  })
+
+  it('keeps an exact AniList manga title for a comic, without asking Open Library', async () => {
+    const fetchMock = providerFetch()
+
+    // The fixture's canonical title is "Sousou no Frieren"; query it exactly.
+    const identity = await resolveIdentity({ title: 'Sousou no Frieren', type: 'comic' })
+
+    expect(identity).toMatchObject({
+      type: 'comic',
+      anilist: 154587,
+      mal: 52991,
+      source: 'anilist',
+      proof: 'verified',
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to Open Library when AniList is unreachable', async () => {
+    providerFetch({
+      anilist: () => {
+        throw new Error('anilist down')
+      },
+    })
+
+    const identity = await resolveIdentity({ title: 'The Hobbit', type: 'comic' })
+
+    expect(identity.source).toBe('openlibrary')
     expect(identity.openlibrary).toBe('/works/OL27482W')
-    expect(identity.type).toBe('comic')
+    expect(identity.proof).toBe('verified')
+  })
+
+  it('keeps book on Open Library first, never asking AniList', async () => {
+    const fetchMock = providerFetch()
+
+    await resolveIdentity({ title: 'The Hobbit', type: 'book' })
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('openlibrary.org')
+    expect(fetchMock.mock.calls.some(([input]) => String(input) === 'https://graphql.anilist.co')).toBe(
+      false,
+    )
   })
 })
 
@@ -393,6 +455,9 @@ describe('failure handling', () => {
     expect(error).toBeInstanceOf(IdentityError)
     expect((error as IdentityError).code).toBe('unsupported_type')
     expect((error as IdentityError).message).toContain('software')
+    expect((error as IdentityError).message).toContain("search the site for 'Hades'")
+    // It must not silently fall back to a movie match from cinemeta.
+    expect((error as IdentityError).attempts).toEqual([])
   })
 
   it('surfaces a provider HTTP status', async () => {
@@ -453,6 +518,15 @@ describe('caching', () => {
 
     await expect(resolveIdentity({ title: 'xyzzy', type: 'movie' })).rejects.toBeInstanceOf(IdentityError)
     await expect(resolveIdentity({ title: 'xyzzy', type: 'movie' })).rejects.toBeInstanceOf(IdentityError)
+  })
+})
+
+describe('search-only types', () => {
+  it('names game as the only search-only type', () => {
+    expect(SEARCH_ONLY_TYPES).toEqual(['game'])
+    expect(isSearchOnlyType('game')).toBe(true)
+    expect(isSearchOnlyType('movie')).toBe(false)
+    expect(isSearchOnlyType('comic')).toBe(false)
   })
 })
 

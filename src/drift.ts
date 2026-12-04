@@ -40,9 +40,11 @@ function sectionKeys(corpus: Corpus): Set<string> {
 }
 
 export function diffCorpus(prev: Corpus, next: Corpus): DriftReport {
-  // Same upstream commit means the same corpus. Say so immediately instead of
-  // manufacturing diffs out of duplicate names (~N suffixed ids).
-  if (prev.sourceSha && prev.sourceSha === next.sourceSha) {
+  // Same upstream commit AND same parser means the same corpus. Say so immediately
+  // instead of manufacturing diffs out of duplicate names (~N suffixed ids).
+  // A different parser version is a real change even when the source is identical —
+  // otherwise a parser fix looks like "nothing happened".
+  if (prev.sourceSha && prev.sourceSha === next.sourceSha && prev.parserVersion === next.parserVersion) {
     return {
       checkedAt: new Date().toISOString(),
       localSha: prev.sourceSha,

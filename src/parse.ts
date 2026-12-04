@@ -278,6 +278,57 @@ function normalizePage(page: string): string {
     .replace(/^\/+|\/+$/g, '')
 }
 
+/**
+ * Parse the "tool collection" grammar, where the entry name is unlinked and the
+ * parts are links:
+ *
+ *   **Spotify Tools** - [Friend Activity](…) / [Mute Ads](…)
+ *   IPFS Tools - [Resources](…) / [Extension](…)
+ *   Human Interface Guidelines: [Windows](…) / [Gnome](…)
+ *
+ * Returns the collection name and the remainder after the separator, so the
+ * normal link/alternate/descriptor parsing can take over.
+ */
+function parseCollection(
+  bullet: string,
+): { name: string; tail: string; prefix: string } | null {
+  const text = bullet.trim()
+  if (!text) return null
+
+  // Bold name: `**Something**` followed by ` - ` or `: `
+  const bold = /^\*\*([^*]+?)\*\*\s*(?:[-\u2013\u2014:]\s+)?(.*)$/.exec(text)
+  if (bold) {
+    const name = (bold[1] ?? '').trim()
+    const tail = (bold[2] ?? '').trim()
+    // The name must not itself contain a link; this branch is for unlinked names.
+    if (name && !/\[[^\]]*\]\(/.test(name) && /\[[^\]]*\]\(/.test(tail)) {
+      return { name, tail, prefix: '' }
+    }
+  }
+
+  // Plain name then ` - `: `IPFS Tools - [Resources](…)`
+  const plain = /^([^*\[]+?)\s+-\s+(.*)$/.exec(text)
+  if (plain) {
+    const name = (plain[1] ?? '').trim()
+    const tail = (plain[2] ?? '').trim()
+    if (name && name.length <= 60 && /\[[^\]]*\]\(/.test(tail)) {
+      return { name, tail, prefix: '' }
+    }
+  }
+
+  // Prefix form: `Human Interface Guidelines: [Windows](…) / [Gnome](…)`
+  const prefixed = /^([^*\[]+?):\s+(.*)$/.exec(text)
+  if (prefixed) {
+    const name = (prefixed[1] ?? '').trim()
+    const tail = (prefixed[2] ?? '').trim()
+    if (name && name.length <= 60 && /^\[[^\]]*\]\(/.test(tail)) {
+      return { name, tail, prefix: '' }
+    }
+  }
+
+  return null
+}
+
 // ---------------------------------------------------------------- main
 
 export function parseMarkdown(markdown: string, opts: ParseOptions): ParseResult {
@@ -340,6 +391,66 @@ export function parseMarkdown(markdown: string, opts: ParseOptions): ParseResult
 
     const primary = readLinkAt(rest, 0)
     if (!primary || !primary.label.trim()) {
+      // Second, common grammar: a tool collection whose name is not a link and
+      // whose parts are. e.g. `**Spotify Tools** - [Friend Activity](…) / [Mute Ads](…)`
+      // or `IPFS Tools - [Resources](…) / [Extension](…)`.
+      // Dropping these loses real, useful entries, so model the first part link as
+      // the primary and keep the rest as alternates.
+      const collection = parseCollection(bullet)
+      if (collection) {
+        const { head, descriptor } = splitDescription(collection.tail)
+        const links = collectLinks(head)
+        const first = links[0]
+        if (first) {
+          const { tags, metaLinks } = parseDescriptor(descriptor)
+          const alternates: LinkRef[] = links.slice(1).map((link) => ({
+            label: link.label.trim(),
+            url: link.url.trim(),
+          }))
+
+          const anchor = current?.anchor ?? (slugify(page) || 'page')
+          const section = current?.heading ?? page
+          const lower = collection.name.toLowerCase()
+          const baseId = `${page}:${anchor}:${slugify(collection.name) || 'entry'}`
+          const seen = idCounts.get(baseId) ?? 0
+          idCounts.set(baseId, seen + 1)
+          let id = baseId
+          if (seen > 0) {
+            id = `${baseId}~${seen + 1}`
+            duplicates++
+          }
+
+          const entry: Entry = {
+            id,
+            name: collection.name,
+            primaryUrl: first.url.trim(),
+            alternates,
+            tags,
+            metaLinks,
+            isIndex: rank === 'index',
+            page,
+            section,
+            anchor,
+            fmhyUrl: `https://fmhy.net/${page}/#${anchor}`,
+            parserVersion,
+            sourceSha: opts.sourceSha,
+          }
+          if (rank) entry.rank = rank
+          if (collection.prefix) entry.note = collection.prefix
+
+          const critical = opts.criticalNotes?.get(lower)
+          if (critical) entry.criticalNote = critical
+          const added = opts.addedDates?.get(lower)
+          if (added) entry.addedAt = added
+          if (opts.removed?.has(lower)) entry.removed = true
+          if (opts.unsafe?.has(lower)) entry.unsafe = true
+
+          entries.push(entry)
+          currentSection?.entryIds.push(id)
+          continue
+        }
+      }
+
       quarantine.push(line)
       continue
     }

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+data/corpus/
+data/index.json
+.cache/
+*.log
+.DS_Store

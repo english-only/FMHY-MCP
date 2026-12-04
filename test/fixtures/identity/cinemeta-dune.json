@@ -1,0 +1,39 @@
+{
+  "metas": [
+    {
+      "id": "tt1160419",
+      "imdb_id": "tt1160419",
+      "type": "movie",
+      "name": "Dune",
+      "releaseInfo": "2021"
+    },
+    {
+      "id": "tt15239678",
+      "imdb_id": "tt15239678",
+      "type": "movie",
+      "name": "Dune: Part Two",
+      "releaseInfo": "2024"
+    },
+    {
+      "id": "tt0087182",
+      "imdb_id": "tt0087182",
+      "type": "movie",
+      "name": "Dune",
+      "releaseInfo": "1984"
+    },
+    {
+      "id": "tt0058625",
+      "imdb_id": "tt0058625",
+      "type": "movie",
+      "name": "Woman in the Dunes",
+      "releaseInfo": "1964"
+    },
+    {
+      "id": "tt1935156",
+      "imdb_id": "tt1935156",
+      "type": "movie",
+      "name": "Jodorowsky's Dune",
+      "releaseInfo": "2013"
+    }
+  ]
+}

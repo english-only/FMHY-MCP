@@ -1,0 +1,29 @@
+{
+  "name": "fmhy-mcp",
+  "version": "0.1.0",
+  "description": "Navigate fmhy.net natively: structured search, pinpoint deep links to recommended sites, and verified download capability.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "fmhy-mcp": "dist/cli.js" },
+  "files": ["dist", "data"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/cli.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "spike": "node spike/m0.mjs",
+    "drift": "tsx src/cli.ts doctor --upstream"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "minisearch": "^7.1.2",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}

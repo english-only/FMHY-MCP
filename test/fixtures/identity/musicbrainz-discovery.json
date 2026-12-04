@@ -1,0 +1,39 @@
+{
+  "release-groups": [
+    {
+      "id": "5dc6c3e9-ee5b-4043-945a-ab8b87d57a88",
+      "title": "Daft Punk's Discovery but it's in the SM64 Soundfont",
+      "first-release-date": "2023-04-30",
+      "primary-type": "Album",
+      "artist-credit": [{ "name": "Pignickel" }]
+    },
+    {
+      "id": "3091fd05-f1c1-4f3f-bc9c-42763d14b3b1",
+      "title": "Daft Punk's Discovery, but with the SM64 soundfont [PROOF OF CONCEPT]",
+      "first-release-date": "2023-04-19",
+      "primary-type": "Album",
+      "artist-credit": [{ "name": "verymilkee" }]
+    },
+    {
+      "id": "48117b90-a16e-34ca-a514-19c702df1158",
+      "title": "Discovery",
+      "first-release-date": "2001-02-26",
+      "primary-type": "Album",
+      "artist-credit": [{ "name": "Daft Punk" }]
+    },
+    {
+      "id": "be3df8a5-39cb-4a8c-bb17-a079b13faf74",
+      "title": "Re-Discovery",
+      "first-release-date": "2011-08-05",
+      "primary-type": "Album",
+      "artist-credit": [{ "name": "Daft Punk" }]
+    },
+    {
+      "id": "2292c05e-299a-4c03-8688-3bf3d0a01277",
+      "title": "Discovery Remixed",
+      "first-release-date": "2012-03-10",
+      "primary-type": "Album",
+      "artist-credit": [{ "name": "Daft Punk" }]
+    }
+  ]
+}

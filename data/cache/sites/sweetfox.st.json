@@ -1,0 +1,28 @@
+{
+  "domain": "sweetfox.st",
+  "archetype": "tmdb-spa",
+  "detectedAt": "2026-12-04T09:44:56.160Z",
+  "artifactHash": "af12e060e5ed7caf23025bff48cd6d4822ce457371e6213685d07c854c7811ad",
+  "archetypeTemplates": [
+    "/movie/{tmdb}",
+    "/tv/{tmdb}/{season}/{episode}"
+  ],
+  "bundles": [
+    "https://sweetfox.st/kino-zoom.js?v=zf1",
+    "https://sweetfox.st/modules.js?v=e1eb4002e2",
+    "https://sweetfox.st/catalog.js?v=068c906ffb",
+    "https://sweetfox.st/catalog-engine.js?v=e682885808",
+    "https://sweetfox.st/kino-early.js?v=cd4",
+    "https://sweetfox.st/xmas.js?v=xm2",
+    "https://sweetfox.st/tmdb-ui.js?v=71ebd672d6",
+    "https://sweetfox.st/replica.js?v=e82f4ed809",
+    "https://sweetfox.st/interactions.js?v=eaecd2a34e",
+    "https://sweetfox.st/player-parity.js?v=c71c11370d",
+    "https://sweetfox.st/watch-template.js?v=2b822392d0",
+    "https://sweetfox.st/watch.js?v=95247314bc",
+    "https://sweetfox.st/pixel.js?v=b153046188",
+    "https://sweetfox.st/kino.js?v=cv1"
+  ],
+  "routes": [],
+  "softHost": true
+}

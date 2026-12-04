@@ -1,0 +1,26 @@
+{
+  "domain": "flixer.gd",
+  "archetype": "tmdb-spa",
+  "detectedAt": "2026-12-03T23:49:12.269Z",
+  "artifactHash": "f075eeb9f38a1d4f9350c3933708cfb871277f2fda43330c70cb06a9b989d5fc",
+  "archetypeTemplates": [
+    "/actors/:id",
+    "/watch/movie/:tmdbId",
+    "/watch/tv/:tmdbId/:seasonId/:episodeId",
+    "/search?q={q}"
+  ],
+  "bundles": [
+    "https://flixer.gd/assets/js/index-90130248.js"
+  ],
+  "routes": [
+    "/actors/:id",
+    "/movies",
+    "/search",
+    "/shows",
+    "/watch",
+    "/watch/movie/:tmdbId",
+    "/watch/tv/:tmdbId/:seasonId/:episodeId",
+    "/search?q={q}"
+  ],
+  "softHost": false
+}

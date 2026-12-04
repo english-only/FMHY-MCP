@@ -1,0 +1,35 @@
+{
+  "numFound": 3967,
+  "docs": [
+    {
+      "key": "/works/OL27482W",
+      "title": "The Hobbit",
+      "first_publish_year": 1937,
+      "author_name": ["J.R.R. Tolkien"]
+    },
+    {
+      "key": "/works/OL219602W",
+      "title": "The Hobbit",
+      "first_publish_year": 1990,
+      "author_name": ["Charles Dixon", "Sean Deming", "J.R.R. Tolkien"]
+    },
+    {
+      "key": "/works/OL14926019W",
+      "title": "The Hobbit & The Lord of the Rings [collection/set]",
+      "first_publish_year": 1979,
+      "author_name": ["J.R.R. Tolkien"]
+    },
+    {
+      "key": "/works/OL16059606W",
+      "title": "J.R.R. Tolkien's The hobbit",
+      "first_publish_year": 1968,
+      "author_name": ["Patsey Gray"]
+    },
+    {
+      "key": "/works/OL18169548W",
+      "title": "The Hobbit companion",
+      "first_publish_year": 1997,
+      "author_name": ["David Day"]
+    }
+  ]
+}

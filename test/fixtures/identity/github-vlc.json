@@ -1,0 +1,40 @@
+{
+  "total_count": 1000,
+  "items": [
+    {
+      "name": "vlc",
+      "full_name": "videolan/vlc",
+      "html_url": "https://github.com/videolan/vlc",
+      "description": "VLC media player - All pull requests are ignored, please follow https://wiki.videolan.org/Sending_Patches_VLC/",
+      "stargazers_count": 15000
+    },
+    {
+      "name": "vlc-android",
+      "full_name": "videolan/vlc-android",
+      "html_url": "https://github.com/videolan/vlc-android",
+      "description": "VLC for Android",
+      "stargazers_count": 2000
+    },
+    {
+      "name": "vlc-ios",
+      "full_name": "videolan/vlc-ios",
+      "html_url": "https://github.com/videolan/vlc-ios",
+      "description": "VLC for iOS",
+      "stargazers_count": 1000
+    },
+    {
+      "name": "vlcj",
+      "full_name": "caprica/vlcj",
+      "html_url": "https://github.com/caprica/vlcj",
+      "description": "Java framework for the VLC media player",
+      "stargazers_count": 1200
+    },
+    {
+      "name": "VlcMedia",
+      "full_name": "EpicGames/VlcMedia",
+      "html_url": "https://github.com/EpicGames/VlcMedia",
+      "description": "Unreal Engine integration for VLC",
+      "stargazers_count": 200
+    }
+  ]
+}

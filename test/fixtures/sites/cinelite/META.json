@@ -1,0 +1,14 @@
+{
+  "source": "https://cinelite.xyz/",
+  "bundleSource": "https://cinelite.xyz/assets/index-PjVPrKwB.js",
+  "capturedAt": "2026-12-04",
+  "purpose": "Real captured homepage shell and client bundle, used offline to derive download-capability signals and route templates. Not a mock: the 4 signals asserted in test/sites.test.ts are produced by the same extractors that run live.",
+  "homeMd5": "bb90a115315e0c72493845ff70c05522",
+  "bundleMd5": "d6681d8556bcee5aa02b9a0500c83d32",
+  "bundleBytes": 243609,
+  "softHostProbes": {
+    "/watch/tt1375666": "md5 bb90a115315e0c72493845ff70c05522 (200, 10996 bytes)",
+    "/watch/tt0000000": "md5 bb90a115315e0c72493845ff70c05522 (200, 10996 bytes)",
+    "/watch/nonsense-slug": "md5 bb90a115315e0c72493845ff70c05522 (200, 10996 bytes)"
+  }
+}

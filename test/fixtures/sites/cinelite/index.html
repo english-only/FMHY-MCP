@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <!-- Same picture as favicon.png, 96 px and a few KB instead of 465 KB -->
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
+    <title>CineLite - Watch Free Movies & TV Shows Online</title>
+    
+    <!-- Primary SEO Meta Tags -->
+    <meta name="title" content="CineLite - Watch Free Movies & TV Shows Online" />
+    <meta name="description" content="Watch free movies and TV shows online in HD on CineLite. Stream the latest films, series, and anime for free on CineLite, no signup required." />
+    <meta name="keywords" content="cinelite, watch free movies, free movies online, watch movies free, stream series, watch anime online, free streaming 4k, movies hd 1080p, no ads streaming, stream free movies online" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="theme-color" content="#e50914" />
+    <!-- The look picked in Settings > Appearance, on the page before anything paints
+         (stylesheets follow data-theme / data-bg; the app keeps them up to date afterwards) -->
+    <script>
+      (function () {
+        try {
+          var s = JSON.parse(localStorage.getItem('cinelite_site_settings') || '{}');
+          var t = ['performance', 'showcase', 'channel'].indexOf(s.siteTheme) >= 0 ? s.siteTheme : 'default';
+          var r = document.documentElement;
+          r.setAttribute('data-theme', t);
+          r.setAttribute('data-bg', s.showBackground === false ? 'none' : (s.background || 'dark'));
+          if (t === 'channel') r.style.backgroundColor = '#0f0f0f';
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="canonical" href="https://cinelite.xyz" />
+
+    <!-- Open Graph / Facebook / Discord -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CineLite" />
+    <meta property="og:url" content="https://cinelite.xyz" />
+    <meta property="og:title" content="CineLite - Watch Free Movies & TV Shows Online" />
+    <meta property="og:description" content="Watch free movies and TV shows online in HD on CineLite. Stream the latest films, series, and anime for free on CineLite, no signup required." />
+    <meta property="og:image" content="https://cinelite.xyz/seo.png" />
+    <meta property="og:image:secure_url" content="https://cinelite.xyz/seo.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1536" />
+    <meta property="og:image:height" content="1024" />
+    <meta property="og:image:alt" content="CineLite - Watch Free Movies & TV Shows Online" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter / Discord Rich Embed Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://cinelite.xyz" />
+    <meta name="twitter:title" content="CineLite - Watch Free Movies & TV Shows Online" />
+    <meta name="twitter:description" content="Watch free movies and TV shows online in HD on CineLite. Stream the latest films, series, and anime for free on CineLite, no signup required." />
+    <meta name="twitter:image" content="https://cinelite.xyz/seo.png" />
+    <meta name="twitter:image:alt" content="CineLite - Watch Free Movies & TV Shows Online" />
+
+    <!-- Structured Data (JSON-LD) for Search Engines -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "CineLite",
+      "alternateName": ["CineLite Streaming", "CineLite HD"],
+      "url": "https://cinelite.xyz",
+      "description": "Watch free movies and TV shows online in HD on CineLite. Stream the latest films, series, and anime for free on CineLite, no signup required.",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "https://cinelite.xyz/search?q={search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
+    }
+    </script>
+    <!-- Basic Shortcut Preventions -->
+    <script>
+      (function() {
+        window.addEventListener('contextmenu', function(e) {
+          e.preventDefault();
+        }, true);
+        window.addEventListener('keydown', function(e) {
+          if (e.key === 'F12' || e.keyCode === 123) {
+            e.preventDefault();
+            return false;
+          }
+          if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
+            var k = (e.key || '').toUpperCase();
+            if (k === 'I' || k === 'J' || k === 'C' || k === 'K' || k === 'E' || e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67) {
+              e.preventDefault();
+              return false;
+            }
+          }
+          if ((e.ctrlKey || e.metaKey) && (e.key === 'u' || e.key === 'U' || e.keyCode === 85)) {
+            e.preventDefault();
+            return false;
+          }
+        }, true);
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://api.themoviedb.org" crossorigin />
+    <link rel="preconnect" href="https://image.tmdb.org" />
+    <!-- The site's two typefaces. Loaded here, next to the stylesheet, instead of from inside it
+         (an @import there made the browser wait for the stylesheet before it could ask for the fonts). -->
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet" />
+    <!-- Home page: ask for today's trending list and the first hero picture now, while the app's
+         script is still downloading. The app picks the answer up in services/tmdb.js (fetchTrending).
+         The key is the same public TMDB key the app uses. -->
+    <script>
+      (function () {
+        if (location.pathname !== '/') return;
+        // Same choice as Hero.jsx: phones start with the 780 px picture
+        var size = window.innerWidth < 640 ? 'w780'
+          : (window.innerWidth * Math.min(window.devicePixelRatio || 1, 2) > 2200) ? 'original' : 'w1280';
+        // Only the Default and Performance looks open with a full-width hero picture.
+        // The video-site look opens with a row of thumbnails instead: the first three (two on phones), 780 px.
+        var look = document.documentElement.getAttribute('data-theme');
+        var heroLook = look !== 'channel' && look !== 'showcase';
+        var rowLook = look === 'channel';
+        if (rowLook) {
+          size = 'w780';
+          var font = document.createElement('link');
+          font.rel = 'stylesheet';
+          font.href = 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap';
+          font.id = 'ch-font';
+          document.head.appendChild(font);
+        }
+        var rowCount = window.innerWidth < 640 ? 2 : 3;
+        function preloadRow(list) {
+          var n = 0;
+          for (var i = 0; i < list.length && n < rowCount; i++) {
+            if (list[i].backdrop_path && list[i].poster_path) { heroLook = true; preload(list[i].backdrop_path); heroLook = false; n++; }
+          }
+        }
+        function preload(path) {
+          if (!path || !heroLook) return;
+          var l = document.createElement('link');
+          l.rel = 'preload'; l.as = 'image'; l.setAttribute('fetchpriority', 'high');
+          l.href = 'https://image.tmdb.org/t/p/' + size + path;
+          document.head.appendChild(l);
+        }
+        var cached = null, fresh = false;
+        try {
+          cached = JSON.parse(localStorage.getItem('cinelite_home_trending_v1') || 'null');
+          if (cached && cached.items && cached.items[0]) {
+            if (rowLook) preloadRow(cached.items); else preload(cached.items[0].backdrop_path);
+            fresh = Date.now() - cached.t < 20 * 60 * 1000;
+          } else { cached = null; }
+        } catch (e) { cached = null; }
+        if (fresh) return;
+        try {
+          window.__cineliteTrending = fetch('https://api.themoviedb.org/3/trending/all/day?api_key=4e44d9029b1270a757cddc766a1bcb63&page=1')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; });
+          window.__cineliteTrending.then(function (d) {
+            if (cached || !d || !d.results) return;
+            if (rowLook) { preloadRow(d.results); return; }
+            for (var i = 0; i < d.results.length; i++) {
+              if (d.results[i].backdrop_path && d.results[i].poster_path) { preload(d.results[i].backdrop_path); break; }
+            }
+          });
+        } catch (e) {}
+      })();
+    </script>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-6Z4JMZRJ3B"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-6Z4JMZRJ3B');
+    </script>
+    <!-- Google Cast Web Sender Framework (async: it used to hold up the whole page until it had loaded) -->
+    <script async src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+    <script type="module" crossorigin src="/assets/index-PjVPrKwB.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/react-7apJc1tM.js">
+    <link rel="modulepreload" crossorigin href="/assets/motion-31fvcLpx.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-C_WZtz2Q.css">
+  </head>
+  <body class="bg-[#05070b] text-white selection:bg-cinema-accent selection:text-white overflow-x-hidden min-h-screen">
+    <div id="root"></div>
+    <!-- Monetag OnClick tag (zone 12224569). Not loaded for viewers who turned ads off in Settings
+         (adsEnabled in the saved settings); the app calls __cineliteLoadAds when they turn them back on.
+         An "off" saved before 2026-11-23 (no _adsOnResetV1 mark) no longer counts: ads were turned back
+         on for everyone once, and the app rewrites those settings to on. -->
+    <script>
+      (function () {
+        var loaded = false;
+        window.__cineliteLoadAds = function () {
+          if (loaded) return;
+          loaded = true;
+          (function(s){s.dataset.zone='12224569',s.src='https://llvpn.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+        };
+        var off = false;
+        try { var s = JSON.parse(localStorage.getItem('cinelite_site_settings') || '{}'); off = s.adsEnabled === false && s._adsOnResetV1 === true; } catch (e) {}
+        if (!off) window.__cineliteLoadAds();
+      })();
+    </script>
+  </body>
+</html>

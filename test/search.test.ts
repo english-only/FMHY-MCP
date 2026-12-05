@@ -155,3 +155,20 @@ describe('EntityIndex search', () => {
     expect(cats.find((c) => c.slug === 'reading')?.count).toBe(1)
   })
 })
+
+describe('sentence queries', () => {
+  const idx = new EntityIndex(fixture)
+
+  it('falls back from AND to OR when every word cannot match', () => {
+    // No single entry contains all of these words together.
+    const hits = idx.search('download movies and tv shows')
+    expect(hits.length).toBeGreaterThan(0)
+    expect(idx.lastSearchWidened).toBe(true)
+  })
+
+  it('keeps AND semantics for short deliberate queries', () => {
+    const hits = idx.search('anime streaming')
+    expect(hits[0]?.name).toBe('animepahe')
+    expect(idx.lastSearchWidened).toBe(false)
+  })
+})

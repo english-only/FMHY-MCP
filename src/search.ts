@@ -153,6 +153,8 @@ export class EntityIndex {
   readonly corpus: Corpus
   /** Colliding ids that got a `~N` suffix. Surfaced by `doctor`. */
   readonly duplicateIds: number
+  /** True when the last search had to relax AND into OR to find anything. */
+  lastSearchWidened = false
 
   constructor(corpus: Corpus) {
     // FMHY legitimately lists the same site twice in one section, which makes a
@@ -203,12 +205,28 @@ export class EntityIndex {
   search(query: string, opts: SearchOptions = {}): SearchHit[] {
     const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100)
 
-    const raw = this.mini.search(query, {
-      boost: { name: 3, section: 1.5, pageTitle: 1.2, url: 1.5, tags: 1.2 },
-      combineWith: 'AND',
-      prefix: true,
-      fuzzy: false,
-    })
+    // AND is right for short, deliberate queries ("anime streaming") and wrong for
+    // a sentence ("download movies and tv shows"), where requiring every word
+    // returns nothing. So: try AND first, and fall back to OR when it finds
+    // nothing. OR results rank lower naturally because fewer terms match.
+    const run = (combine: 'AND' | 'OR') =>
+      this.mini.search(query, {
+        boost: { name: 3, section: 1.5, pageTitle: 1.2, url: 1.5, tags: 1.2 },
+        combineWith: combine,
+        prefix: true,
+        fuzzy: false,
+      })
+
+    let raw = run('AND')
+    let widened = false
+    if (!raw.length) {
+      const loose = run('OR')
+      if (loose.length) {
+        raw = loose
+        widened = true
+      }
+    }
+    this.lastSearchWidened = widened
 
     let hits: SearchHit[] = raw.map((r) => {
       const doc = r as unknown as SearchDoc

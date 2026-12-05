@@ -267,8 +267,15 @@ export function createServer(): McpServer {
       hits = hits.slice(0, limit * 3)
 
       if (!hits.length) {
-        return txt(`Nothing in FMHY matches "${goal}". Try a broader goal like "movies" or "books".`)
+        return txt(
+          `Nothing in FMHY matches "${goal}".\n\n` +
+            `Try one or two words instead of a sentence — for example "movies", "anime", ` +
+            `"books", or "games".`
+        )
       }
+      const widenedNote = idx.lastSearchWidened
+        ? `${hits.length} loose matches for "${goal}" (no entry contained every word, so I searched for any of them):\n\n`
+        : null
 
       const picked = hits.slice(0, limit)
       const rows: string[] = []
@@ -321,7 +328,7 @@ export function createServer(): McpServer {
       const ask =
         '\n\nNext: ask the user which specific titles they want, then call fmhy_resolve with that list.'
 
-      return txt(rows.join('\n\n') + note + ask)
+      return txt((widenedNote ?? '') + rows.join('\n\n') + note + ask)
     }
   )
 

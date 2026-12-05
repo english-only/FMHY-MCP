@@ -23,7 +23,7 @@ this exactly as written:
   "mcpServers": {
     "fmhy": {
       "command": "npx",
-      "args": ["-y", "fmhy-mcp"]
+      "args": ["-y", "github:english-only/FMHY-MCP"]
     }
   }
 }
@@ -32,8 +32,12 @@ this exactly as written:
 Then fully quit the app and open it again. If your app shows a list of tools, you
 should now see six of them, including one called `fmhy_search`.
 
-If the app says it cannot find `fmhy-mcp`, the program has not been published online
-yet. Tell whoever gave you this file — the steps for them are in `RELEASE.md`.
+The first launch takes longer than later ones, because it downloads the FMHY index
+(about 2 MB). After that it works offline.
+
+> **Why the long name?** The program is installed straight from its public source
+> code rather than from the program store (npm). Once it is listed there, the short
+> `npx -y fmhy-mcp` works instead. Both run the same program.
 
 That is the whole setup. No account, no sign-up, no key to paste.
 
@@ -145,26 +149,26 @@ this reads the source directly — no crawling, no selectors to break.
 ## Install
 
 ```bash
-npm i -g fmhy-mcp
+npm i -g github:english-only/FMHY-MCP
 ```
 
-That is enough: the published package ships a ready-made index, so there is no build
-step. It contains both `data/index.json` and a compressed `data/index.json.gz` twin, and
-the server reads whichever is present — the plain file first, the compressed one if it
-is missing. If neither is found on a first run, the server attempts one download from
+That is enough: the package ships a ready-made index, so there is no build step. It
+contains both `data/index.json` and a compressed `data/index.json.gz` twin, and the
+server reads whichever is present — the plain file first, the compressed one if it is
+missing. If neither is found on a first run, the server attempts one download from
 upstream before giving up.
 
 If it ever tells you *"I could not load the FMHY index"*, run this once with internet and
 then try again:
 
 ```bash
-npx fmhy-mcp prepare
+npx github:english-only/FMHY-MCP prepare
 ```
 
 Or run it without installing, which is what the config block above does:
 
 ```bash
-npx -y fmhy-mcp
+npx -y github:english-only/FMHY-MCP
 ```
 
 Client config, if you are not using the block at the top:
@@ -174,7 +178,7 @@ Client config, if you are not using the block at the top:
   "mcpServers": {
     "fmhy": {
       "command": "npx",
-      "args": ["-y", "fmhy-mcp"]
+      "args": ["-y", "github:english-only/FMHY-MCP"]
     }
   }
 }
